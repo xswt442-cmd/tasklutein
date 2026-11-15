@@ -17,6 +17,7 @@
 - Keep `README.md` and `README.en.md` consistent. Keep paired technical guides consistent across languages.
 - `CHANGELOG.md` is the sole source for release-change text. GitHub Release notes are generated from the corresponding tagged version; do not create separately maintained release-note files.
 - PR descriptions must include matching Simplified Chinese and English sections describing only completed changes and checks that actually passed. Use Issues for separate future work.
+- Start every commit message with a Conventional Commit type (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `perf:`, `build:`, `ci:`, `chore:`, `release:`), add a scope in parentheses when it clarifies the area (`fix(paths):`), then write one sentence describing the change. One commit carries one type; split unrelated changes into separate commits.
 - Consult [Architecture](docs/development/ARCHITECTURE.en.md), [API](docs/development/API.en.md), [Contributing](docs/development/CONTRIBUTING.en.md), and the [Release runbook](docs/development/RELEASE.md) when relevant.
 
 ## Verification and permissions
