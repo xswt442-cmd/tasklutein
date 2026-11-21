@@ -28,7 +28,7 @@ Web Cloudflare Access 应用的会话时长为 30 天，Allow Policy 继承应�
 
 `POST /api/agent-tokens` 接受 `{"name":"Build agent","expires_at":null}`。`name` 长度为 1–80 个字符。可选的 `expires_at` 必须带时区，并且是未来的时间。成功返回 `201`，包含一次性明文 `secret` 和不含明文的 `token` 元数据。服务端只保存密钥摘要和显示前缀，明文只在创建响应中出现，之后不能通过 API 再次读取。
 
-元数据中的 `prefix` 由 `tlu_` 和紧随其后的 3 个密钥字符组成。列表和更新响应不包含其余密钥字符、明文或摘要。列表包含 `id`、`name`、`prefix`、创建时间、到期时间和撤销时间。升级前已撤销的密钥仍会列出，直到用户删除。列表包含 `id`、`name`、`prefix`、创建时间、到期时间和撤销时间。升级前已撤销的密钥仍会列出，直到用户删除。
+元数据中的 `prefix` 由 `tlu_` 和紧随其后的 3 个密钥字符组成。列表和更新响应不包含其余密钥字符、明文或摘要。列表包含 `id`、`name`、`prefix`、创建时间、到期时间和撤销时间。升级前已撤销的密钥仍会列出，直到用户删除。
 
 `PATCH` 可以分别更新 `name` 和 `expires_at`，将 `expires_at` 设为 `null` 表示永不过期。只有当前工作区的未撤销密钥可以更新。已撤销的密钥返回 `409`，其他工作区的密钥返回 `404`。
 
@@ -150,9 +150,9 @@ Agent 密钥只允许在 MCP 身份验证和 MCP 所调用的 API 中使用。�
 | --- | --- | --- |
 | `list_tasks` | 可选 status、q、sort、limit、offset | 搜索并分页列出 Agent 密钥所属工作区的任务 |
 | `list_reports` | task_id（UUID）、可选 limit/offset | 分页读取该工作区任务的汇报 |
-| `get_task` | id（UUID） | 读取任务及其默认第一页汇报 |
+| `get_task` | `id`（UUID） | 读取任务及其默认第一页汇报 |
 | `create_task` | title、可选 description | 在 Agent 密钥所属工作区新建任务 |
-| `update_task` | id、expected_version、可选 title/description/status/assignee_user_id | 按读取时的版本修改任务和负责人；冲突后 Agent 应重新读取并比较 |
+| `update_task` | `id`、expected_version、可选 title/description/status/assignee_user_id | 按读取时的版本修改任务和负责人；冲突后 Agent 应重新读取并比较 |
 | `add_report` | task_id、content | 追加 Agent 汇报 |
 | `list_report_comments` | report_id（UUID）、可选 limit/offset | 分页读取该工作区汇报的评论 |
 | `list_report_reviews` | report_id（UUID） | 读取该工作区汇报的人类评审；Agent 只读 |
