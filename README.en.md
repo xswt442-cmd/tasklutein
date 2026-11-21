@@ -23,9 +23,11 @@
 
 1. Open [Tasklutein](https://tasklutein.xswt.fyi) to browse the interface; sign in through Cloudflare Access to use a personal workspace, or create a team and invite registered users from the Team page.
 2. In a team workspace, members can share tasks, assign owners, submit reports, and review reports. Task updates include a version check; inspect the latest task before deciding whether to submit again after a conflict.
-3. To connect an Agent, select a workspace in Settings, create an Agent key for it, and save the secret immediately. Plaintext cannot be viewed again; you can edit its name or expiry and permanently delete it. Lists show only `tlu_` plus the next three key characters. Deletion removes the key record; related reports, comments, and activities remain without displaying that key's name.
+3. To connect an Agent, select a workspace in Settings, create an Agent key for it, and save the secret immediately. Plaintext cannot be viewed again; you can edit the name or expiry, or delete the key permanently.
 
 Tasklutein creates a personal workspace after Cloudflare Access verifies the user. A team owner can invite registered Tasklutein users, who become members after accepting. Workspace access is checked against membership, and switching workspaces does not change personal data. Each Agent key is bound to the workspace selected when it is created; removing its creator from a team immediately invalidates that team key.
+
+Agent key lists show only the `tlu_` prefix and the next three characters. Deleting a key removes the record; related reports, comments, and activities remain but no longer display that key's name.
 
 ## Connect an MCP agent
 
