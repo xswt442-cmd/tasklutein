@@ -45,10 +45,6 @@ Agents can use these tools:
 
 An Agent key can access only its bound workspace. The server assigns report attribution from the verified session or key. An Agent report records activity; it does not mean the result was independently verified.
 
-## Migrating existing data
-
-When upgrading an existing database, a maintainer must explicitly assign unowned tasks from the former shared workspace to one signed-in user who has a workspace. The migration preserves those tasks and their existing reports together; it does not split or infer ownership. See the [architecture guide](docs/development/ARCHITECTURE.en.md) for the migration requirements.
-
 ## Documentation
 
 - [HTTP API and MCP tools](docs/development/API.en.md)
