@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "这里只放骨架的量尺：内容有没有放错文件、中英两版有没有走形。词和句子归 myshuohua 的 rules.json。maxH2 与 internal 是拿 ligule、tasklutein、muxshift、DiggerTerm 四个仓的 README 校的，改之前先在这几个仓上跑一遍。",
+  "about": "检查文档结构和中英文版本的一致性。词句检查由 myshuohua 负责。修改阈值前，用不同规模的 README 检查误报。",
   "rules": [
     {
       "id": "readme-headings",
@@ -17,7 +17,7 @@
     {
       "id": "zh-en-parity",
       "level": "warning",
-      "why": "两份 README 的标题、段落、条目数量要对得上。对不上通常意味着改了一份忘了另一份。"
+      "why": "根 README 的骨架以及配对 .zh-CN.md / .en.md 的各级标题数量要对得上。对不上通常意味着改了一份忘了另一份。"
     }
   ]
 }

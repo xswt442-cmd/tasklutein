@@ -48,7 +48,7 @@ GitHub 按固定文件名在 `.github/`、仓库根目录、`docs/` 查找下列
 
 `SECURITY.md` 只写真实存在的联络方式。报告者先开一个不含技术细节的 issue 询问首选安全联系方式，维护者在该 issue 回复后续渠道，漏洞细节只在该渠道交换；不得把站内私信一类不存在的入口写成渠道。`受理范围` 段按该仓库实际的信任边界、守卫与凭据写；`CONTRIBUTING.md` 的验证命令、文档对声明位置与发版入口引用该仓库 `AGENTS.md` 里的真实条目。
 
-权威模板在 `templates/SECURITY.md` 与 `templates/CONTRIBUTING.md`。本维护仓 `.github/` 下的同名文件是字节一致的 GitHub 兼容副本，作为规范自身的示例；本仓是私有维护源，不是对外发行产品的仓库。`scripts/sync-community.mjs` 检查目标仓库的存放位置、必需章节与唯一性，默认只读；`--apply` 只为缺失的文件写入权威模板，从不覆盖已有副本，下游按本仓事实改写的内容因此得以保留。
+社区模板位于 `templates/SECURITY.md` 与 `templates/CONTRIBUTING.md`。工程规范源仓库的 `.github/` 保留与模板一致的示例。产品仓库可按项目实际情况维护同名文件。`scripts/sync-community.mjs` 检查文件位置、必需章节与唯一性。`--check` 只读，`--apply` 仅为缺失的文件安装模板，保留已有内容。
 
 ## 3. Public Repo 内容准入
 

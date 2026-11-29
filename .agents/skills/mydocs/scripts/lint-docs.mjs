@@ -80,15 +80,17 @@ const isBullet = (line) => /^\s*[-*+]\s+/.test(line);
 const isHeading = (line) => /^#{1,6}\s/.test(line);
 const isTable = (line) => /^\s*\|/.test(line);
 
-// 骨架指二级标题数、段落数、条目数。中英两版应当一致。
+// 骨架指各级标题数、段落数、条目数。中英两版应当一致。
 function skeleton(lines) {
   const body = mask(lines);
-  const counts = { h2: 0, paragraphs: 0, bullets: 0 };
+  const counts = { h2: 0, h3: 0, h4: 0, paragraphs: 0, bullets: 0 };
   lines.forEach((line, index) => {
     const masked = body[index];
     if (!line.trim()) return;
     if (masked.trim() && isHeading(masked)) {
       if (/^##\s/.test(masked)) counts.h2 += 1;
+      else if (/^###\s/.test(masked)) counts.h3 += 1;
+      else if (/^####\s/.test(masked)) counts.h4 += 1;
       return;
     }
     if (isBullet(line)) counts.bullets += 1;
@@ -129,16 +131,34 @@ const add = (file, lines, rule, text) => {
   findings.push({ file, line, rule, level: RULE.get(rule).level, text });
 };
 
+function findPair(dir, filename) {
+  const lower = filename.toLowerCase();
+  if (lower === 'readme.md') return { stem: 'readme', partner: 'README.en.md', fullSkeleton: true };
+  if (lower === 'readme.en.md') return { stem: 'readme', partner: 'README.md', fullSkeleton: true };
+  const zhMatch = filename.match(/^(.+)\.zh-cn\.md$/i);
+  if (zhMatch) return { stem: zhMatch[1], partner: `${zhMatch[1]}.en.md`, fullSkeleton: false };
+  const enMatch = filename.match(/^(.+)\.en\.md$/i);
+  if (enMatch) {
+    const upper = `${enMatch[1]}.zh-CN.md`;
+    const lowerZh = `${enMatch[1]}.zh-cn.md`;
+    const partner = existsSync(join(dir, upper)) ? upper : lowerZh;
+    return { stem: enMatch[1], partner, fullSkeleton: false };
+  }
+  return null;
+}
+
 function checkFile(file, lines, pairCache) {
   SUPPRESS = suppressions(lines);
   const body = mask(lines);
-  const stat = { file, h2: 0 };
+  const stat = { file, h2: 0, checked: false };
   const atRoot = existsSync(join(dirname(file), '.git'));
-  const name = basename(file).toLowerCase();
+  const filename = basename(file);
+  const name = filename.toLowerCase();
   const isReadme = /^readme(\.[a-z-]+)?\.md$/.test(name);
 
   // readme-headings：只管仓库首页。docs 子目录里的 README 有自己的结构。
   if (atRoot && isReadme) {
+    stat.checked = true;
     const rule = RULE.get('readme-headings');
     body.forEach((line, index) => {
       const heading = line.match(/^##\s+(.+?)\s*$/);
@@ -153,26 +173,35 @@ function checkFile(file, lines, pairCache) {
     }
   }
 
-  // zh-en-parity：README.md 与 README.en.md 的骨架要对得上。一对只比一次。
-  const paired = name === 'readme.md' ? 'README.en.md' : name === 'readme.en.md' ? 'README.md' : null;
+  // zh-en-parity：根 README 比全量骨架，成对双语文档比各级标题数。一对只比一次。
   const dir = dirname(file);
-  if (atRoot && paired && !pairCache.has(dir)) {
-    pairCache.add(dir);
-    let otherLines = null;
-    try {
-      otherLines = readFileSync(join(dir, paired), 'utf8').split(/\r?\n/);
-    } catch {
-      otherLines = null;
-    }
-    if (otherLines) {
-      const mine = skeleton(lines);
-      const theirs = skeleton(otherLines);
-      const diffs = [];
-      if (mine.h2 !== theirs.h2) diffs.push(`二级标题 ${mine.h2} / ${theirs.h2}`);
-      if (mine.paragraphs !== theirs.paragraphs) diffs.push(`段落 ${mine.paragraphs} / ${theirs.paragraphs}`);
-      if (mine.bullets !== theirs.bullets) diffs.push(`条目 ${mine.bullets} / ${theirs.bullets}`);
-      if (diffs.length) {
-        add(file, 1, 'zh-en-parity', `中英结构对不上（${basename(file)} / ${paired}）：${diffs.join('，')}`);
+  const pair = findPair(dir, filename);
+  if (pair && (atRoot || existsSync(join(dir, pair.partner)))) {
+    if (!pair.fullSkeleton || existsSync(join(dir, pair.partner))) stat.checked = true;
+    const cacheKey = join(dir, pair.stem.toLowerCase());
+    if (!pairCache.has(cacheKey)) {
+      pairCache.add(cacheKey);
+      let otherLines = null;
+      try {
+        otherLines = readFileSync(join(dir, pair.partner), 'utf8').split(/\r?\n/);
+      } catch {
+        otherLines = null;
+      }
+      if (otherLines) {
+        const mine = skeleton(lines);
+        const theirs = skeleton(otherLines);
+        const diffs = [];
+        if (mine.h2 !== theirs.h2) diffs.push(`二级标题 ${mine.h2} / ${theirs.h2}`);
+        if (pair.fullSkeleton) {
+          if (mine.paragraphs !== theirs.paragraphs) diffs.push(`段落 ${mine.paragraphs} / ${theirs.paragraphs}`);
+          if (mine.bullets !== theirs.bullets) diffs.push(`条目 ${mine.bullets} / ${theirs.bullets}`);
+        } else {
+          if (mine.h3 !== theirs.h3) diffs.push(`三级标题 ${mine.h3} / ${theirs.h3}`);
+          if (mine.h4 !== theirs.h4) diffs.push(`四级标题 ${mine.h4} / ${theirs.h4}`);
+        }
+        if (diffs.length) {
+          add(file, 1, 'zh-en-parity', `中英结构对不上（${filename} / ${pair.partner}）：${diffs.join('，')}`);
+        }
       }
     }
   }
@@ -211,8 +240,9 @@ if (asJson) {
   }
   const warnings = findings.filter((item) => item.level === 'warning').length;
   const infos = findings.filter((item) => item.level === 'info').length;
-  console.log(`\n${files.length} 个文件，${warnings} 个 warning，${infos} 个 info`);
-  if (!findings.length) console.log('没发现问题。');
+  const checked = stats.filter((item) => item.checked).length;
+  console.log(`\n已检查 ${checked} 个文件，跳过 ${stats.length - checked} 个文件，${warnings} 个 warning，${infos} 个 info`);
+  if (checked > 0 && !findings.length) console.log('已检查的文件没有发现问题。');
 }
 
 process.exitCode = (strict && findings.some((item) => item.level === 'warning')) ? 1 : 0;

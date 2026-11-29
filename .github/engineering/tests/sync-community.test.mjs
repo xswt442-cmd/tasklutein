@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -72,6 +72,50 @@ test('a second copy in another location is reported as a duplicate', () => {
     const check = run(['--check'], root);
     assert.equal(check.status, 1);
     assert.match(check.stdout, /Duplicate: SECURITY\.md/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('translated copies under nested docs report exact paths without duplicates', () => {
+  const root = fixture();
+  try {
+    assert.equal(run(['--apply'], root).status, 0);
+    const directory = join(root, 'docs', 'development');
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, 'CONTRIBUTING.en.md'), '# Contributing');
+    writeFileSync(join(directory, 'CONTRIBUTING.zh-CN.md'), '# 贡献');
+    const check = run(['--check'], root);
+    assert.equal(check.status, 1);
+    assert.match(check.stdout, /Duplicate: CONTRIBUTING\.md in \.github, docs\/development\/CONTRIBUTING\.en\.md, docs\/development\/CONTRIBUTING\.zh-CN\.md/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Chinese required headings satisfy community health checks', () => {
+  const root = fixture();
+  try {
+    mkdirSync(join(root, '.github'), { recursive: true });
+    writeFileSync(join(root, '.github/SECURITY.md'), '# 安全策略\n\n## 受支持的版本\n\n## 报告方式\n');
+    writeFileSync(join(root, '.github/CONTRIBUTING.md'), '# 贡献指南\n\n## 验证\n\n参见 [SECURITY.md](SECURITY.md)。\n');
+    const check = run(['--check'], root);
+    assert.equal(check.status, 0, check.stdout + check.stderr);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Windows drive-letter casing differences are accepted as the repository root', (t) => {
+  if (process.platform !== 'win32') return t.skip('drive-letter casing only differs on Windows');
+  const root = fixture();
+  try {
+    assert.equal(run(['--apply'], root).status, 0);
+    const flipped = root[0] === root[0].toUpperCase()
+      ? `${root[0].toLowerCase()}${root.slice(1)}`
+      : `${root[0].toUpperCase()}${root.slice(1)}`;
+    const check = run(['--check'], flipped);
+    assert.equal(check.status, 0, check.stdout + check.stderr);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

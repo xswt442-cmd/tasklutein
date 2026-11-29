@@ -1,6 +1,6 @@
 # Engineering Standards · 工程化规范
 
-此目录是工程化规则、模板与配套 Skill 的**单一权威源**，服务多个仓库，但不代替项目自己的工程事实与 CI。
+此目录整理通用工程化规则、模板与配套 Skill，供各项目仓库按需审查和采用，但不代替各项目自己的工程事实与 CI。
 
 ## 内容导航
 
@@ -23,22 +23,25 @@
 - [scripts/release-notes.mjs](scripts/release-notes.mjs)：从目标版本 Changelog 提取发行说明的无依赖脚本。
 - [scripts/skills.mjs](scripts/skills.mjs)：遍历每个 Skill 自带的安装脚本，检查或安装 `.agents/skills/`。
 - [scripts/sync-community.mjs](scripts/sync-community.mjs)：检查或补建 SECURITY 与 CONTRIBUTING。
+- [scripts/sync-engineering.mjs](scripts/sync-engineering.mjs)：从工程规范源仓库向产品仓库检查或同步 `.github/engineering/`（排除 `.canonical-source`）及 Skill。
 - [tests/](tests/)：脚本自动化测试。
 
 ## 权责划分
 
-1. **本仓库**版本化通用原则和通用模板；只有这里的内容是规范权威源。
+1. **规范源仓库**版本化通用原则和通用模板，统一维护规范与脚本源。
 2. **项目仓库**中的 `AGENTS.md`、PR 模板、Skill、CHANGELOG、CI 和发行手册必须在该项目仓库内可独立阅读和使用；已核实的项目实际行为优先于通用示例。
 3. PR：工程规范规定原则，项目的 `.github/PULL_REQUEST_TEMPLATE.md` 规定正文结构，项目的 `.agents/skills/mypr/SKILL.md` 负责调查 Diff、解释最终实现和填写真实验证；三者不可各定义一套 PR 格式。
-4. **变更传播是显式的。** 修改本目录不自动改变产品仓库；同步后各项目独立审查、测试和提交。严禁直接修改历史 Tag 或二进制发行资产。
+4. **变更传播是显式的。** 修改规范源不自动改变产品仓库；同步后各项目独立审查、测试和提交。严禁直接修改历史 Tag 或二进制发行资产。
 
-## Skill 安装
+## 同步规范目录与 Skill
 
 `skills/` 是源，Agent 不从这里加载。每个 Skill 自带 `scripts/install.mjs`，负责把自己（以及 `repo/` 下的镜像文件）装进 `.agents/skills/<name>/`；安装知识写在各自的 `SKILL.md` 里，改动原因与校验要求见 [skills/README.md](skills/README.md)。
 
-从本仓库根目录执行：
+从工程规范源仓库根目录执行：
 
 ```sh
+node .github/engineering/scripts/sync-engineering.mjs --check /path/to/target-repo
+node .github/engineering/scripts/sync-engineering.mjs --apply /path/to/target-repo
 node .github/engineering/scripts/skills.mjs --check /path/to/target-repo
 node .github/engineering/scripts/skills.mjs --apply /path/to/target-repo
 ```
@@ -47,9 +50,9 @@ node .github/engineering/scripts/skills.mjs --apply /path/to/target-repo
 
 ## 社区健康文件同步
 
-`SECURITY.md` 与 `CONTRIBUTING.md` 由 GitHub 按固定名称在 `.github/`、仓库根目录、`docs/` 查找，属于单名文件，不参与双语文档对。权威模板在本目录 `templates/` 下，本仓 `.github/` 下的两份是字节一致的兼容副本，由 `tests/repository-layout.test.mjs` 校验。
+`SECURITY.md` 与 `CONTRIBUTING.md` 由 GitHub 按固定名称在 `.github/`、仓库根目录、`docs/` 查找，属于单名文件，不参与双语文档对。权威模板位于 `templates/` 下，规范源仓库 `.github/` 下的两份是字节一致的兼容副本，由 `tests/repository-layout.test.mjs` 校验。
 
-从本仓库根目录执行：
+在仓库根目录执行：
 
 ```sh
 node .github/engineering/scripts/sync-community.mjs --check /path/to/target-repo

@@ -66,14 +66,7 @@ test('CHANGELOG template requires meaningful bilingual change categories without
   assert.match(template, /### 简体中文[\s\S]*### English/);
 });
 
-const skillFiles = {
-  mypr: ['SKILL.md', 'CREDITS.md', 'agents/openai.yaml'],
-  mydocs: ['SKILL.md', 'agents/openai.yaml', 'rules.json', 'references/file-types.md', 'scripts/lint-docs.mjs'],
-  myshuohua: [
-    'SKILL.md', 'CREDITS.md', 'agents/openai.yaml', 'rules.json',
-    'references/language-zh.md', 'scripts/lint-shuohua.mjs',
-  ],
-};
+const skillNames = ['mypr', 'mydocs', 'myshuohua'];
 
 // The installer copies only current source files and deliberately does not delete extras.
 // Keep the canonical repository's tracked copies free of obsolete skill artifacts.
@@ -86,18 +79,22 @@ function filesUnder(dir, prefix = '') {
   }).sort();
 }
 
+function installableFiles(name) {
+  const source = fileURLToPath(new URL(`../skills/${name}/`, import.meta.url));
+  return filesUnder(source).filter((file) => file !== 'scripts/install.mjs' && !file.startsWith('repo/'));
+}
+
 test('canonical skill copies contain no files left over from old layouts', { skip: !isCanonicalSource }, () => {
-  for (const name of Object.keys(skillFiles)) {
-    const source = fileURLToPath(new URL(`../skills/${name}/`, import.meta.url));
+  for (const name of skillNames) {
     const installed = fileURLToPath(new URL(`../../../.agents/skills/${name}/`, import.meta.url));
-    const expected = filesUnder(source).filter((file) => file !== 'scripts/install.mjs' && !file.startsWith('repo/'));
+    const expected = installableFiles(name);
     assert.deepEqual(filesUnder(installed), expected, `${name}: installed file list must match the source manifest`);
   }
 });
 
 test('installed skills are byte-identical to the engineering sources', () => {
-  for (const [name, files] of Object.entries(skillFiles)) {
-    for (const file of files) {
+  for (const name of skillNames) {
+    for (const file of installableFiles(name)) {
       const canonical = readFileSync(new URL(`../skills/${name}/${file}`, import.meta.url));
       const installed = readFileSync(new URL(`../../../.agents/skills/${name}/${file}`, import.meta.url));
       assert.deepEqual(installed, canonical, `.agents/skills/${name}/${file} must match its source`);
@@ -106,7 +103,7 @@ test('installed skills are byte-identical to the engineering sources', () => {
 });
 
 test('each skill directory matches the name declared in its frontmatter', () => {
-  for (const name of Object.keys(skillFiles)) {
+  for (const name of skillNames) {
     const body = readFileSync(new URL(`../skills/${name}/SKILL.md`, import.meta.url), 'utf8');
     assert.match(body, new RegExp(`^---\\nname: ${name}\\n`), `${name} must declare name: ${name}`);
   }
@@ -126,7 +123,7 @@ test('each skill ships the same installer and names its own install command', ()
     const other = readFileSync(new URL(`../skills/${name}/scripts/install.mjs`, import.meta.url), 'utf8');
     assert.equal(other, mypr, `${name} must ship the same installer as mypr`);
   }
-  for (const name of Object.keys(skillFiles)) {
+  for (const name of skillNames) {
     const body = readFileSync(new URL(`../skills/${name}/SKILL.md`, import.meta.url), 'utf8');
     assert.match(body, new RegExp(`skills/${name}/scripts/install\\.mjs --apply`), `${name} must document its installer`);
   }
