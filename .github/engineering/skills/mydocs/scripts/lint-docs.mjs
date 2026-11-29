@@ -77,20 +77,18 @@ function mask(lines) {
 
 const hasProse = (text) => /[\p{L}\p{N}]/u.test(text);
 const isBullet = (line) => /^\s*[-*+]\s+/.test(line);
-const isHeading = (line) => /^#{1,6}\s/.test(line);
 const isTable = (line) => /^\s*\|/.test(line);
 
 // 骨架指各级标题数、段落数、条目数。中英两版应当一致。
 function skeleton(lines) {
   const body = mask(lines);
-  const counts = { h2: 0, h3: 0, h4: 0, paragraphs: 0, bullets: 0 };
+  const counts = { headings: [0, 0, 0, 0, 0, 0], paragraphs: 0, bullets: 0 };
   lines.forEach((line, index) => {
     const masked = body[index];
     if (!line.trim()) return;
-    if (masked.trim() && isHeading(masked)) {
-      if (/^##\s/.test(masked)) counts.h2 += 1;
-      else if (/^###\s/.test(masked)) counts.h3 += 1;
-      else if (/^####\s/.test(masked)) counts.h4 += 1;
+    const heading = masked.match(/^(#{1,6})\s/);
+    if (heading) {
+      counts.headings[heading[1].length - 1] += 1;
       return;
     }
     if (isBullet(line)) counts.bullets += 1;
@@ -178,7 +176,7 @@ function checkFile(file, lines, pairCache) {
   const pair = findPair(dir, filename);
   if (pair && (atRoot || existsSync(join(dir, pair.partner)))) {
     if (!pair.fullSkeleton || existsSync(join(dir, pair.partner))) stat.checked = true;
-    const cacheKey = join(dir, pair.stem.toLowerCase());
+    const cacheKey = join(dir, pair.stem);
     if (!pairCache.has(cacheKey)) {
       pairCache.add(cacheKey);
       let otherLines = null;
@@ -191,13 +189,14 @@ function checkFile(file, lines, pairCache) {
         const mine = skeleton(lines);
         const theirs = skeleton(otherLines);
         const diffs = [];
-        if (mine.h2 !== theirs.h2) diffs.push(`二级标题 ${mine.h2} / ${theirs.h2}`);
-        if (pair.fullSkeleton) {
+        ['一', '二', '三', '四', '五', '六'].forEach((level, index) => {
+          if (mine.headings[index] !== theirs.headings[index]) {
+            diffs.push(`${level}级标题 ${mine.headings[index]} / ${theirs.headings[index]}`);
+          }
+        });
+        if (pair.fullSkeleton && atRoot) {
           if (mine.paragraphs !== theirs.paragraphs) diffs.push(`段落 ${mine.paragraphs} / ${theirs.paragraphs}`);
           if (mine.bullets !== theirs.bullets) diffs.push(`条目 ${mine.bullets} / ${theirs.bullets}`);
-        } else {
-          if (mine.h3 !== theirs.h3) diffs.push(`三级标题 ${mine.h3} / ${theirs.h3}`);
-          if (mine.h4 !== theirs.h4) diffs.push(`四级标题 ${mine.h4} / ${theirs.h4}`);
         }
         if (diffs.length) {
           add(file, 1, 'zh-en-parity', `中英结构对不上（${filename} / ${pair.partner}）：${diffs.join('，')}`);

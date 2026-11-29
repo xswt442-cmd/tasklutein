@@ -1,7 +1,7 @@
 // Syncs .github/engineering/ and installed skills from the canonical engineering source
 // into a downstream product repository without overwriting local modifications.
 
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,6 +51,49 @@ function assertDownstreamRoot(repo) {
   }
 }
 
+function installedSkills() {
+  const skills = join(engineeringRoot, 'skills');
+  return readdirSync(skills, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && existsSync(join(skills, entry.name, 'scripts', 'install.mjs')))
+    .flatMap(({ name }) => {
+      const directory = join(skills, name);
+      return walk(directory).filter(file => file !== 'scripts/install.mjs').map(file => ({
+        from: join(directory, file),
+        targetRel: file.startsWith('repo/') ? file.slice(5) : `.agents/skills/${name}/${file}`,
+      }));
+    });
+}
+
+function contents(path) {
+  try { return readFileSync(path); }
+  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+}
+
+function assertUnchanged(repo, item) {
+  assertNotSymlink(repo, item.targetRel);
+  const status = git(repo, ['status', '--porcelain', '--ignored', '--untracked-files=all', '--', item.targetRel]);
+  const current = contents(item.targetPath);
+  if (status || (item.previous === null ? current !== null : !current?.equals(item.previous))) {
+    throw new Error(`Refusing to overwrite locally modified or untracked file: ${item.targetRel} (${status || 'changed during sync'})`);
+  }
+}
+
+function writeUpdate(repo, item) {
+  const parent = dirname(item.targetPath);
+  mkdirSync(parent, { recursive: true });
+  const staging = mkdtempSync(join(parent, '.engineering-sync-'));
+  const staged = join(staging, 'content');
+  try {
+    writeFileSync(staged, item.source, item.previous === null ? undefined : { mode: lstatSync(item.targetPath).mode & 0o777 });
+    assertUnchanged(repo, item);
+    if (item.previous === null) linkSync(staged, item.targetPath);
+    else renameSync(staged, item.targetPath);
+  } finally {
+    rmSync(staged, { force: true });
+    rmSync(staging, { recursive: true, force: true });
+  }
+}
+
 function sync(repo, apply) {
   assertDownstreamRoot(repo);
   const sourceFiles = walk(engineeringRoot).filter((file) => file !== '.canonical-source').sort();
@@ -63,48 +106,34 @@ function sync(repo, apply) {
   const changed = [];
   const extra = [...targetFiles].filter((file) => !sourceFiles.includes(file)).sort();
 
-  for (const rel of sourceFiles) {
-    const targetRel = `.github/engineering/${rel}`;
+  const targets = sourceFiles.map(rel => ({ from: join(engineeringRoot, rel), targetRel: `.github/engineering/${rel}` }));
+  targets.push(...installedSkills());
+  for (const { from, targetRel } of targets) {
     const targetPath = join(repo, targetRel);
     assertNotSymlink(repo, targetRel);
-    const source = readFileSync(join(engineeringRoot, rel));
-    if (!existsSync(targetPath)) missing.push({ rel, targetRel, targetPath, source });
-    else if (!readFileSync(targetPath).equals(source)) changed.push({ rel, targetRel, targetPath, source });
+    const source = readFileSync(from);
+    const previous = contents(targetPath);
+    const item = { targetRel, targetPath, source, previous };
+    if (previous === null) missing.push(item);
+    else if (!previous.equals(source)) changed.push(item);
   }
 
   const pending = [...missing, ...changed];
   if (apply) {
-    for (const item of pending) {
-      const status = git(repo, ['status', '--porcelain', '--', item.targetRel]);
-      if (status) throw new Error(`Refusing to overwrite locally modified or untracked file: ${item.targetRel} (${status})`);
-    }
-    for (const item of pending) {
-      mkdirSync(dirname(item.targetPath), { recursive: true });
-      writeFileSync(item.targetPath, item.source);
-    }
+    for (const item of pending) assertUnchanged(repo, item);
+    for (const item of pending) writeUpdate(repo, item);
   }
 
   for (const item of missing) console.log(`${apply ? 'Created' : 'Missing'}: ${item.targetRel}`);
   for (const item of changed) console.log(`${apply ? 'Updated' : 'Out of sync'}: ${item.targetRel}`);
   for (const rel of extra) console.log(`Extra in target (kept): .github/engineering/${rel}`);
 
-  const skillsScript = join(engineeringRoot, 'scripts', 'skills.mjs');
-  const skillsResult = spawnSync(process.execPath, [skillsScript, apply ? '--apply' : '--check', repo], {
-    stdio: 'inherit',
-    windowsHide: true,
-  });
-  if (skillsResult.error) throw skillsResult.error;
-
-  if (!apply && (pending.length > 0 || skillsResult.status !== 0)) {
+  if (!apply && pending.length > 0) {
     console.error('Run with --apply after reviewing the target repository.');
     process.exitCode = 1;
     return;
   }
-  if (apply && skillsResult.status !== 0) {
-    process.exitCode = skillsResult.status ?? 1;
-    return;
-  }
-  if (pending.length === 0 && skillsResult.status === 0) {
+  if (pending.length === 0) {
     console.log('Engineering files and skills are in sync.');
   }
 }

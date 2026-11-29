@@ -161,3 +161,23 @@ test('paired bilingual docs under docs/ check heading parity per pair', () => {
     'docs/guide.en.md': '## Usage\n',
   }, ['--strict']).status, 1);
 });
+
+test('module README pairs compare all heading levels without requiring identical prose', () => {
+  const chinese = '# 标题\n\n一段。\n';
+  const english = '# Heading\n\nFirst paragraph.\n\nSecond paragraph.\n';
+  assert.equal(run({ 'module/README.md': chinese, 'module/README.en.md': english }, ['--strict']).status, 0);
+  const mismatch = run({ 'module/README.md': chinese, 'module/README.en.md': english + '\n##### Extra\n###### Extra\n' }, ['--strict']);
+  assert.equal(mismatch.status, 1);
+  assert.match(mismatch.output, /五级标题 0 \/ 1.*六级标题 0 \/ 1/);
+});
+
+test('case-distinct document pairs are checked separately on case-sensitive filesystems', { skip: process.platform !== 'linux' }, () => {
+  const result = run({
+    'docs/guide.zh-CN.md': '# 标题\n',
+    'docs/guide.en.md': '# Heading\n',
+    'docs/Guide.zh-CN.md': '# 标题\n',
+    'docs/Guide.en.md': '## Heading\n',
+  }, ['--strict']);
+  assert.equal(result.status, 1);
+  assert.match(result.output, /Guide.*一级标题/);
+});

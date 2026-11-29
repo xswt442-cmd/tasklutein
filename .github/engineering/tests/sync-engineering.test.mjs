@@ -48,12 +48,32 @@ test('apply refuses to overwrite locally modified downstream engineering files',
   const root = fixture();
   try {
     assert.equal(run(['--apply', root]).status, 0);
+    assert.equal(spawnSync('git', ['add', '.'], { cwd: root }).status, 0);
+    assert.equal(spawnSync('git', ['-c', 'user.name=Sync Test', '-c', 'user.email=sync@example.test', '-c',
+      'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'test: track synced files'], { cwd: root }).status, 0);
     const target = join(root, '.github/engineering/README.md');
     writeFileSync(target, '# local edit\n');
     const refused = run(['--apply', root]);
     assert.equal(refused.status, 2);
     assert.match(refused.stderr, /Refusing to overwrite locally modified/);
     assert.equal(readFileSync(target, 'utf8'), '# local edit\n');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('apply rejects an ignored skill edit before copying missing engineering files', () => {
+  const root = fixture();
+  try {
+    const relative = '.agents/skills/mydocs/SKILL.md';
+    writeFileSync(join(root, '.gitignore'), relative + '\n');
+    mkdirSync(join(root, '.agents/skills/mydocs'), { recursive: true });
+    writeFileSync(join(root, relative), 'local skill\n');
+    const result = run(['--apply', root]);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /Refusing to overwrite.*SKILL\.md/);
+    assert.equal(readFileSync(join(root, relative), 'utf8'), 'local skill\n');
+    assert.equal(existsSync(join(root, '.github/engineering/README.md')), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
