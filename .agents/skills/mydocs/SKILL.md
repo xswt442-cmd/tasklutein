@@ -19,7 +19,7 @@ description: "Use when organizing, reviewing or rewriting GitHub repository docu
 
 本 Skill 由工程规范源仓库统一维护，并同步到各项目仓库的 `.agents/skills/mydocs/` 目录。不要在下游仓库直接修改已安装的副本；需要调整规则时应修改源仓库后重新同步。
 
-在源仓库根目录可执行 `node .github/engineering/skills/mydocs/scripts/install.mjs --check|--apply <repository>` 单独检查或安装本 Skill，或使用 `sync-engineering.mjs` 统一同步。装好之后，检查器在 `.agents/skills/mydocs/scripts/lint-docs.mjs`，规则在同目录的 `rules.json`。仓库自己的补充规则写进 `AGENTS.md`。
+同步后的检查器位于 `.agents/skills/mydocs/scripts/lint-docs.mjs`，规则在同目录的 `rules.json`。仓库自己的补充规则写进 `AGENTS.md`。
 
 ## 第 0 步：这个文件面向谁
 
@@ -91,7 +91,7 @@ node .agents/skills/mydocs/scripts/lint-docs.mjs README.md README.en.md docs
 | 规则 | 查什么 |
 | --- | --- |
 | `readme-headings` | README 的二级标题里有没有内部话题（架构、模块、排查…），总数是否超过 8 个 |
-| `zh-en-parity` | `README.md` 与 `README.en.md` 的二级标题、段落、条目数是否对得上 |
+| `zh-en-parity` | 根 `README.md` / `README.en.md` 的骨架（各级标题、段落、条目数）是否一致；`*.zh-CN.md` / `*.en.md`（以及同时存在的 `RELEASE.md` / `RELEASE.en.md`）各级标题数是否对得上，并检查孤立的双语文件是否缺少另一半 |
 
 `--rules` 看阈值和理由，`--strict` 让 warning 也退 1，`--json` 给 CI 用。`readme-headings` 只提示不拦，命中后先判断该段是否应拆进 `docs/`。中英对不上通常是改了一份忘了另一份。
 

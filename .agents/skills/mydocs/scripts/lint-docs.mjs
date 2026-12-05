@@ -131,16 +131,23 @@ const add = (file, lines, rule, text) => {
 
 function findPair(dir, filename) {
   const lower = filename.toLowerCase();
-  if (lower === 'readme.md') return { stem: 'readme', partner: 'README.en.md', fullSkeleton: true };
-  if (lower === 'readme.en.md') return { stem: 'readme', partner: 'README.md', fullSkeleton: true };
+  if (lower === 'readme.md') return { stem: 'readme', partner: 'README.en.md', fullSkeleton: true, explicitPair: false };
+  if (lower === 'readme.en.md') return { stem: 'readme', partner: 'README.md', fullSkeleton: true, explicitPair: true };
+  if (lower === 'release.md') {
+    if (existsSync(join(dir, 'RELEASE.en.md'))) {
+      return { stem: 'release', partner: 'RELEASE.en.md', fullSkeleton: false, explicitPair: false };
+    }
+    return null;
+  }
+  if (lower === 'release.en.md') return { stem: 'release', partner: 'RELEASE.md', fullSkeleton: false, explicitPair: true };
   const zhMatch = filename.match(/^(.+)\.zh-cn\.md$/i);
-  if (zhMatch) return { stem: zhMatch[1], partner: `${zhMatch[1]}.en.md`, fullSkeleton: false };
+  if (zhMatch) return { stem: zhMatch[1], partner: `${zhMatch[1]}.en.md`, fullSkeleton: false, explicitPair: true };
   const enMatch = filename.match(/^(.+)\.en\.md$/i);
   if (enMatch) {
     const upper = `${enMatch[1]}.zh-CN.md`;
     const lowerZh = `${enMatch[1]}.zh-cn.md`;
     const partner = existsSync(join(dir, upper)) ? upper : lowerZh;
-    return { stem: enMatch[1], partner, fullSkeleton: false };
+    return { stem: enMatch[1], partner, fullSkeleton: false, explicitPair: true };
   }
   return null;
 }
@@ -171,21 +178,17 @@ function checkFile(file, lines, pairCache) {
     }
   }
 
-  // zh-en-parity：根 README 比全量骨架，成对双语文档比各级标题数。一对只比一次。
+  // zh-en-parity：根 README 比全量骨架，成对双语文档比各级标题数；显式双语后缀缺另一半时报 warning。一对只比一次。
   const dir = dirname(file);
   const pair = findPair(dir, filename);
-  if (pair && (atRoot || existsSync(join(dir, pair.partner)))) {
-    if (!pair.fullSkeleton || existsSync(join(dir, pair.partner))) stat.checked = true;
-    const cacheKey = join(dir, pair.stem);
-    if (!pairCache.has(cacheKey)) {
-      pairCache.add(cacheKey);
-      let otherLines = null;
-      try {
-        otherLines = readFileSync(join(dir, pair.partner), 'utf8').split(/\r?\n/);
-      } catch {
-        otherLines = null;
-      }
-      if (otherLines) {
+  if (pair) {
+    const partnerPath = join(dir, pair.partner);
+    if (existsSync(partnerPath)) {
+      stat.checked = true;
+      const cacheKey = join(dir, pair.stem);
+      if (!pairCache.has(cacheKey)) {
+        pairCache.add(cacheKey);
+        const otherLines = readFileSync(partnerPath, 'utf8').split(/\r?\n/);
         const mine = skeleton(lines);
         const theirs = skeleton(otherLines);
         const diffs = [];
@@ -202,6 +205,9 @@ function checkFile(file, lines, pairCache) {
           add(file, 1, 'zh-en-parity', `中英结构对不上（${filename} / ${pair.partner}）：${diffs.join('，')}`);
         }
       }
+    } else if (pair.explicitPair) {
+      stat.checked = true;
+      add(file, 1, 'zh-en-parity', `缺少配对文档（${filename} 未找到 ${pair.partner}）`);
     }
   }
 

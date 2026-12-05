@@ -48,7 +48,7 @@ GitHub 按固定文件名在 `.github/`、仓库根目录、`docs/` 查找下列
 
 `SECURITY.md` 只写真实存在的联络方式。报告者先开一个不含技术细节的 Issue 询问首选安全联系方式，维护者在该 Issue 回复后续渠道，漏洞细节只在该渠道交换，不得把站内私信一类不存在的入口写成渠道。`受理范围` 段按该仓库实际的信任边界、守卫与凭据写，`CONTRIBUTING.md` 的验证命令、文档对声明位置与发版入口引用该仓库 `AGENTS.md` 里的真实条目。
 
-社区模板位于 `templates/SECURITY.md` 与 `templates/CONTRIBUTING.md`。工程规范源仓库的 `.github/` 保留与模板一致的示例，产品仓库可按项目实际情况维护同名文件。`scripts/sync-community.mjs` 检查文件位置、必需章节与唯一性，`--check` 只读，`--apply` 仅为缺失的文件安装模板，保留已有内容。
+社区模板位于工程规范源仓库的 `templates/SECURITY.md` 与 `templates/CONTRIBUTING.md`。源仓库的 `.github/` 保留与模板一致的示例，产品仓库可按项目实际情况维护同名文件。源仓库的 `scripts/sync-community.mjs` 检查文件位置、必需章节与唯一性，`--check` 只读，`--apply` 仅为缺失的文件安装模板，保留已有内容。
 
 ## 3. Public Repo 内容准入
 
@@ -100,7 +100,7 @@ GitHub 按固定文件名在 `.github/`、仓库根目录、`docs/` 查找下列
 - **只作必要的比较**：没有真实比较对象时，不制造虚假对立（如无端使用“并非 A，而是 B”一类转折）。确实需要比较多种设计时，说明当前方案的真实取舍。
 - **图示服务理解**：复杂结构需要图示时优先用 Mermaid，不用 ASCII 字符画充当架构图或流程图。简单结构用正常文字即可。
 - **不堆积文件**：根目录保留约定的入口和工具必需文件。关联内容归入对应主题目录，不把互不相关的临时文档堆在同一目录。
-- **分工**：`mydocs` 负责读者任务、内容归属、断言适用范围、信息保真和全文一致性，`myshuohua` 负责正式技术中文的用词、搭配、句式、重复与改后复核。两者各带一个检查器，安装到 `.agents/skills/` 后生效，见 [skills/README.md](skills/README.md)。
+- **分工**：`mydocs` 负责读者任务、内容归属、断言适用范围、信息保真和全文一致性，`myshuohua` 负责正式技术中文的用词、搭配、句式、重复与改后复核。两者各带一个检查器，同步到 `.agents/skills/` 后生效，同步说明位于工程规范源仓库的 `.github/engineering/skills/README.md`。
 
 ### 3.5 文档、代码注释与修改行为
 
@@ -185,7 +185,7 @@ Aligned task filtering and pagination.
 
 规范吸收 PR Skill 的**精简任务列表**思想：
 
-- **单一格式来源**：PR 正文结构由各仓库 `.github/PULL_REQUEST_TEMPLATE.md` 确定，该模板随 `mypr` 分发（源在 `skills/mypr/repo/.github/PULL_REQUEST_TEMPLATE.md`，安装时落到 `.github/`）。PR Skill 先读取该模板，再分析实际 Diff 并填入说明，不能定义竞争性的独立格式。
+- **单一格式来源**：PR 正文结构由各仓库 `.github/PULL_REQUEST_TEMPLATE.md` 确定，该模板随 `mypr` 分发（源位于工程规范源仓库的 `.github/engineering/skills/mypr/repo/.github/PULL_REQUEST_TEMPLATE.md`，同步时落到 `.github/`）。PR Skill 先读取该模板，再分析实际 Diff 并填入说明，不能定义竞争性的独立格式。
 - `变更 / Changes` 是主体，可适度详述功能行为、模块分工、实现方式和必要限制，只解释最终方案，不写调试流水或未采用方案。
 - Task / 任务使用真实的 Markdown `- [x]` 复选框，只列本 PR 已完成并有依据的事项。具体描述成果或范围，不堆叠空泛的“完成开发”“测试通过”。
 - 两个语言版本的任务数量、顺序和勾选状态对应，Verification / 验证列出实际执行且通过的测试结果，不粘贴成篇日志。
@@ -198,10 +198,10 @@ Aligned task filtering and pagination.
 - `AGENTS.md` 只记录本项目当前架构不变量、模块职责、所需测试和受控操作边界，复杂模块按需设置就近 `AGENTS.md`。
 - Agent 修改前读取当前文件和状态，除非用户明确授权，否则不切分支、不提交或推送、不部署、不改生产数据或凭据。
 - 改用户可见行为时同步相关权威文档和 `CHANGELOG.md`，避免同时编辑多处同一细节。
-- CI 至少校验相关构建与测试、文档路径与配对、`CHANGELOG.md` 双语章节、Tag 与版本一致，并校验社区健康文件的存放位置、必需章节与权威模板一致性（单名文件不参与双语文档对检查）。
+- CI 至少校验相关构建与测试、文档路径与配对、`CHANGELOG.md` 双语章节以及 Tag 与版本一致；社区健康文件的存放位置与必需章节由维护者核对（单名文件不参与双语文档对检查）。
 - 可以增加对跟踪文本的私人路径、密钥与过程用语扫描，但要人工复核误报，测试夹具中的模拟路径不代表泄漏。
 - GitHub PR 与 Release 的自动验证不能证明生产已部署，生产发布及验收需按该项目批准流程完成。
-- 项目级 Skill 放在 `.agents/skills/<name>/` 并被 Git 跟踪，副本须与 `skills/` 源逐字一致（用软链不算安装），各 Skill 自带安装脚本并由自身目录推导文件清单（用法见各 `SKILL.md`）。
+- 项目级 Skill 放在 `.agents/skills/<name>/` 并被 Git 跟踪，由工程规范源仓库统一同步（用软链不算安装），不在下游仓库直接修改副本。
 - Skill 命名加 `my` 前缀（`mypr`、`mydocs`、`myshuohua`）以避开项目自有或用户级同名 Skill，且不装到用户级目录，避免私有规范渗进无关仓库。
 - 提交说明以 Conventional Commit 类型前缀开头（`feat:` / `fix:` / `docs:` / `test:` / `refactor:` / `perf:` / `build:` / `ci:` / `chore:` / `release:`），需要范围时写 `fix(paths):`，冒号后一句说明本次改动。一次提交只属于一个类型，跨主题拆开。
 
