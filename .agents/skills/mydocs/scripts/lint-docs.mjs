@@ -134,12 +134,17 @@ function findPair(dir, filename) {
   if (lower === 'readme.md') return { stem: 'readme', partner: 'README.en.md', fullSkeleton: true, explicitPair: false };
   if (lower === 'readme.en.md') return { stem: 'readme', partner: 'README.md', fullSkeleton: true, explicitPair: true };
   if (lower === 'release.md') {
-    if (existsSync(join(dir, 'RELEASE.en.md'))) {
-      return { stem: 'release', partner: 'RELEASE.en.md', fullSkeleton: false, explicitPair: false };
-    }
+    const stem = filename.slice(0, -3);
+    const partner = [`${stem}.en.md`, 'RELEASE.en.md', 'release.en.md'].find((name) => existsSync(join(dir, name)));
+    if (partner) return { stem: 'release', partner, fullSkeleton: false, explicitPair: false };
     return null;
   }
-  if (lower === 'release.en.md') return { stem: 'release', partner: 'RELEASE.md', fullSkeleton: false, explicitPair: true };
+  if (lower === 'release.en.md') {
+    const stem = filename.slice(0, -6);
+    const sameCase = `${stem}.md`;
+    const partner = [sameCase, 'RELEASE.md', 'release.md'].find((name) => existsSync(join(dir, name))) ?? sameCase;
+    return { stem: 'release', partner, fullSkeleton: false, explicitPair: true };
+  }
   const zhMatch = filename.match(/^(.+)\.zh-cn\.md$/i);
   if (zhMatch) return { stem: zhMatch[1], partner: `${zhMatch[1]}.en.md`, fullSkeleton: false, explicitPair: true };
   const enMatch = filename.match(/^(.+)\.en\.md$/i);
