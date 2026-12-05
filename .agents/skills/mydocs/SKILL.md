@@ -17,16 +17,9 @@ description: "Use when organizing, reviewing or rewriting GitHub repository docu
 
 ## 安装与更新
 
-这个 Skill 自带安装脚本。源在 `.github/engineering/skills/mydocs/`，Agent 读的是 `.agents/skills/mydocs/`：
+本 Skill 由工程规范源仓库统一维护，并同步到各项目仓库的 `.agents/skills/mydocs/` 目录。不要在下游仓库直接修改已安装的副本；需要调整规则时应修改源仓库后重新同步。
 
-```sh
-node .github/engineering/skills/mydocs/scripts/install.mjs --check .
-node .github/engineering/skills/mydocs/scripts/install.mjs --apply .
-```
-
-`--check` 列出不一致的文件并以非零状态退出。`--apply` 写入文件，遇到有本地改动的路径直接拒绝覆盖。`repo/` 下的内容镜像到仓库根目录（本 Skill 暂无）。`--source` 打印这份副本来自哪个提交和日期。
-
-装好之后，检查器在 `.agents/skills/mydocs/scripts/lint-docs.mjs`，规则在同目录的 `rules.json`。不要改装好的副本，改源再 `--apply`。仓库自己的补充规则写进 `AGENTS.md`。
+在源仓库根目录可执行 `node .github/engineering/skills/mydocs/scripts/install.mjs --check|--apply <repository>` 单独检查或安装本 Skill，或使用 `sync-engineering.mjs` 统一同步。装好之后，检查器在 `.agents/skills/mydocs/scripts/lint-docs.mjs`，规则在同目录的 `rules.json`。仓库自己的补充规则写进 `AGENTS.md`。
 
 ## 第 0 步：这个文件面向谁
 
