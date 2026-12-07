@@ -259,6 +259,7 @@ function previewLoginHtml(): string {
   <form method="POST" action="/__preview/login">
     <h1>Preview 测试登录</h1>
     <p>仅限预览环境使用。可随时切换测试账号身份。</p>
+    <p style="font-size: 0.78rem; color: #6b7c72;">日常使用不需要在这里手输密钥：直接打开带 <code>?key=…&amp;as=owner</code> 的链接即可一键进入，Cookie 有效期 30 天。</p>
     <label>预览密钥
       <input type="password" name="key" required autocomplete="current-password" placeholder="输入 PREVIEW_AUTH_SECRET" />
     </label>
