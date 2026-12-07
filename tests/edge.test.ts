@@ -517,5 +517,149 @@ describe("Cloudflare Worker with real local FastAPI and MCP services", () => {
     });
     expect(oversizedMcp.status).toBe(413);
     expect(oversizedMcp.headers.get("X-Request-ID")).toMatch(/^[0-9a-f-]{36}$/);
+
+    // Preview auth mode must stay disabled on non-preview hostnames even if PREVIEW_AUTH_SECRET is set.
+    const previewSecret = "preview-auth-secret-32chars-minimum-1234";
+    const prodGuardLogin = await proxyGateway(
+      new Request(`https://${webHost}/__preview/login`),
+      { ...apiEnv, PREVIEW_AUTH_SECRET: previewSecret },
+      fetchLocalOrigin,
+      jwks,
+    );
+    expect(prodGuardLogin.status).toBe(200);
+    expect(await prodGuardLogin.text()).toBe("public frontend assets");
+
+    // Enable Preview auth mode on a .preview. hostname without ACCESS_* variables.
+    const previewWebHost = "dev.preview.tasklutein.local";
+    const previewMcpHost = "mcp.preview.tasklutein.local";
+    const previewEnv: EdgeEnv = {
+      ASSETS: assetBinding,
+      ORIGIN_URL: apiEnv.ORIGIN_URL,
+      ORIGIN_GATEWAY_TOKEN: gatewaySecret,
+      WEB_HOST: previewWebHost,
+      MCP_HOST: previewMcpHost,
+      PREVIEW_AUTH_SECRET: previewSecret,
+    };
+
+    const previewHealth = await proxyGateway(
+      new Request(`https://${previewWebHost}/api/health`),
+      previewEnv,
+      fetchLocalOrigin,
+    );
+    expect(previewHealth.status).toBe(200);
+
+    const previewUnauth = await proxyGateway(
+      new Request(`https://${previewWebHost}/api/tasks`),
+      previewEnv,
+      fetchLocalOrigin,
+    );
+    expect(previewUnauth.status).toBe(401);
+
+    const previewSessionRedirect = await proxyGateway(
+      new Request(`https://${previewWebHost}/api/session/login`),
+      previewEnv,
+      fetchLocalOrigin,
+    );
+    expect(previewSessionRedirect.status).toBe(302);
+    expect(previewSessionRedirect.headers.get("Location")).toBe("/__preview/login");
+
+    const loginForm = await proxyGateway(
+      new Request(`https://${previewWebHost}/__preview/login`),
+      previewEnv,
+      fetchLocalOrigin,
+    );
+    expect(loginForm.status).toBe(200);
+    expect(loginForm.headers.get("Content-Type")).toContain("text/html");
+    expect(loginForm.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(loginForm.headers.get("Cache-Control")).toBe("no-store");
+
+    const badLogin = await proxyGateway(
+      new Request(`https://${previewWebHost}/__preview/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: "key=wrong&as=owner",
+      }),
+      previewEnv,
+      fetchLocalOrigin,
+    );
+    expect(badLogin.status).toBe(401);
+
+    const badRole = await proxyGateway(
+      new Request(`https://${previewWebHost}/__preview/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: `key=${previewSecret}&as=admin`,
+      }),
+      previewEnv,
+      fetchLocalOrigin,
+    );
+    expect(badRole.status).toBe(400);
+
+    const okLogin = await proxyGateway(
+      new Request(`https://${previewWebHost}/__preview/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: `key=${previewSecret}&as=owner`,
+      }),
+      previewEnv,
+      fetchLocalOrigin,
+    );
+    expect(okLogin.status).toBe(302);
+    expect(okLogin.headers.get("Location")).toBe("/");
+    const setCookie = okLogin.headers.get("Set-Cookie") ?? "";
+    expect(setCookie).toContain("tasklutein_preview_session=owner.");
+    expect(setCookie).toContain("HttpOnly");
+    expect(setCookie).toContain("Secure");
+    const cookiePair = setCookie.split(";")[0]!;
+
+    const ownerBoot = await proxyGateway(
+      new Request(`https://${previewWebHost}/api/session/bootstrap`, {
+        method: "POST",
+        headers: { Cookie: cookiePair, Origin: webOrigin },
+        body: "{}",
+      }),
+      previewEnv,
+      fetchLocalOrigin,
+    );
+    expect(ownerBoot.status).toBe(200);
+    expect(lastGatewayHeaders?.has("Cookie")).toBe(false);
+    const ownerBootJson = (await ownerBoot.json()) as { user: { email: string } };
+    expect(ownerBootJson.user.email).toBe("preview-owner@example.test");
+
+    const memberBoot = await proxyGateway(
+      new Request(`https://${previewWebHost}/api/session/bootstrap`, {
+        method: "POST",
+        headers: {
+          "X-Tasklutein-Preview-Key": previewSecret,
+          "X-Tasklutein-Preview-User": "member",
+          Origin: webOrigin,
+        },
+        body: "{}",
+      }),
+      previewEnv,
+      fetchLocalOrigin,
+    );
+    expect(memberBoot.status).toBe(200);
+    expect(lastGatewayHeaders?.has("X-Tasklutein-Preview-Key")).toBe(false);
+    expect(lastGatewayHeaders?.has("X-Tasklutein-Preview-User")).toBe(false);
+    const memberBootJson = (await memberBoot.json()) as { user: { email: string } };
+    expect(memberBootJson.user.email).toBe("preview-member@example.test");
+
+    const tampered = await proxyGateway(
+      new Request(`https://${previewWebHost}/api/me`, {
+        headers: { Cookie: cookiePair + "tampered" },
+      }),
+      previewEnv,
+      fetchLocalOrigin,
+    );
+    expect(tampered.status).toBe(401);
+
+    const logoutRes = await proxyGateway(
+      new Request(`https://${previewWebHost}/cdn-cgi/access/logout`),
+      previewEnv,
+      fetchLocalOrigin,
+    );
+    expect(logoutRes.status).toBe(302);
+    expect(logoutRes.headers.get("Set-Cookie")).toContain("Max-Age=0");
   }, 120_000);
 });
