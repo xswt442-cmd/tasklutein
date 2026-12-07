@@ -1,0 +1,81 @@
+name: deploy preview worker
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  deployments: write
+
+concurrency:
+  group: deploy-tasklutein-preview
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/dev'
+    uses: ./.github/workflows/verify.yml
+
+  preview:
+    name: build, deploy and verify Preview Workers
+    needs: verify
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: preview
+      url: https://dev.preview.tasklutein.xswt.fyi
+    env:
+      NODE_OPTIONS: '--disable-warning=DEP0040 --disable-warning=DEP0169'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Build web assets for Preview upload
+        run: npm run build:web
+      - name: Check required Cloudflare credentials for Preview
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Configure preview environment secret CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Configure repository variable CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+      - name: Deploy Web and MCP Preview Workers
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npx wrangler preview --name dev
+          npx wrangler preview --name mcp
+      - name: Run Preview boundary smoke checks
+        shell: bash
+        env:
+          TASKLUTEIN_PREVIEW_URL: https://dev.preview.tasklutein.xswt.fyi
+          TASKLUTEIN_PREVIEW_MCP_URL: https://mcp.preview.tasklutein.xswt.fyi
+          TASKLUTEIN_PREVIEW_ORIGIN: https://preview-origin-tasklutein.xswt.fyi
+          TASKLUTEIN_PREVIEW_KEY: ${{ secrets.PREVIEW_AUTH_SECRET }}
+        run: npm run smoke:preview
+      - name: Run authenticated Preview API and MCP E2E
+        shell: bash
+        env:
+          TASKLUTEIN_PREVIEW_URL: https://dev.preview.tasklutein.xswt.fyi
+          TASKLUTEIN_PREVIEW_MCP_URL: https://mcp.preview.tasklutein.xswt.fyi
+          TASKLUTEIN_PREVIEW_KEY: ${{ secrets.PREVIEW_AUTH_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -n "${TASKLUTEIN_PREVIEW_KEY:-}" ]; then
+            npm run e2e:preview
+          else
+            echo "PREVIEW_AUTH_SECRET not set in preview environment; skipping authenticated E2E."
+          fi
