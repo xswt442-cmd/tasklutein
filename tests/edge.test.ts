@@ -248,6 +248,62 @@ describe("Cloudflare Worker with real local FastAPI and MCP services", () => {
     const insecureRequest = await proxyGateway(new Request(`http://${webHost}/api/health`), apiEnv, fetchLocalOrigin, jwks);
     expect(insecureRequest.status).toBe(308);
     expect(insecureRequest.headers.get("Location")).toBe(`https://${webHost}/api/health`);
+    expect(insecureRequest.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(insecureRequest.headers.get("Cache-Control")).toBe("no-store");
+
+    const malformedHost = await proxyGateway(
+      new Request(`https://${webHost}/api/health`, { headers: { Host: "bad,host" } }),
+      apiEnv,
+      fetchLocalOrigin,
+      jwks,
+    );
+    expect(malformedHost.status).toBe(400);
+    expect((await malformedHost.json() as { code: string }).code).toBe("invalid_host");
+    expect(malformedHost.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(malformedHost.headers.get("Cache-Control")).toBe("no-store");
+
+    const mismatchedHost = await proxyGateway(
+      new Request(`https://${webHost}/api/health`, { headers: { Host: "evil.example" } }),
+      apiEnv,
+      fetchLocalOrigin,
+      jwks,
+    );
+    expect(mismatchedHost.status).toBe(400);
+    expect((await mismatchedHost.json() as { code: string }).code).toBe("invalid_host");
+
+    const sameHostConfig = await proxyGateway(
+      new Request(`https://${webHost}/api/health`),
+      { ...apiEnv, MCP_HOST: webHost },
+      fetchLocalOrigin,
+      jwks,
+    );
+    expect(sameHostConfig.status).toBe(503);
+    expect((await sameHostConfig.json() as { code: string }).code).toBe("gateway_not_configured");
+
+    const badAccessDomain = await proxyGateway(
+      new Request(`https://${webHost}/api/me`),
+      { ...apiEnv, ACCESS_TEAM_DOMAIN: "http://insecure.example.test" },
+      fetchLocalOrigin,
+      jwks,
+    );
+    expect(badAccessDomain.status).toBe(503);
+    expect((await badAccessDomain.json() as { code: string }).code).toBe("gateway_not_configured");
+
+    const badAccessPath = await proxyGateway(
+      new Request(`https://${webHost}/api/me`),
+      { ...apiEnv, ACCESS_TEAM_DOMAIN: "https://team.example.test/extra" },
+      fetchLocalOrigin,
+      jwks,
+    );
+    expect(badAccessPath.status).toBe(503);
+    expect((await badAccessPath.json() as { code: string }).code).toBe("gateway_not_configured");
+
+    const bareApi = await workerFetch(webHost, "/api", { headers: await accessHeaders(userA) });
+    expect(bareApi.status).toBe(404);
+    expect((await bareApi.json() as { code: string }).code).toBe("path_not_allowed");
+    const bareApiSlash = await workerFetch(webHost, "/api/", { headers: await accessHeaders(userA) });
+    expect(bareApiSlash.status).toBe(404);
+    expect((await bareApiSlash.json() as { code: string }).code).toBe("path_not_allowed");
 
     const unauthorized = await workerFetch(webHost, "/api/me");
     expect(unauthorized.status).toBe(401);
@@ -285,14 +341,25 @@ describe("Cloudflare Worker with real local FastAPI and MCP services", () => {
     expect(loginRedirect.status).toBe(302);
     expect(loginRedirect.headers.get("Location")).toBe("/");
     expect(loginRedirect.headers.get("Cache-Control")).toBe("no-store");
+    expect(loginRedirect.headers.get("X-Content-Type-Options")).toBe("nosniff");
     const duplicateBootstrapA = await workerFetch(webHost, "/api/session/bootstrap", {
       method: "POST", headers: await accessHeaders(userA),
     });
     expect((await duplicateBootstrapA.json() as { workspace: { id: string } }).workspace.id).toBe(provisionedA.workspace.id);
 
-    const redirectedOrigin = await workerFetch(webHost, "/api/tasks/", { headers: await accessHeaders(userA) });
-    expect(redirectedOrigin.status).toBe(502);
-    expect((await redirectedOrigin.json() as { code: string }).code).toBe("origin_redirect_rejected");
+    const trailingSlashNormalized = await workerFetch(webHost, "/api/tasks/", { headers: await accessHeaders(userA) });
+    expect(trailingSlashNormalized.status).toBe(200);
+
+    const upstreamRedirect = await proxyGateway(
+      new Request(`https://${webHost}/api/tasks`, { headers: await accessHeaders(userA) }),
+      apiEnv,
+      async () => new Response(null, { status: 302, headers: { Location: "/other" } }),
+      jwks,
+    );
+    expect(upstreamRedirect.status).toBe(502);
+    expect((await upstreamRedirect.json() as { code: string }).code).toBe("origin_redirect_rejected");
+    expect(upstreamRedirect.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(upstreamRedirect.headers.get("Cache-Control")).toBe("no-store");
 
     const bootstrapB = await workerFetch(webHost, "/api/session/bootstrap", {
       method: "POST", headers: await accessHeaders(userB),
@@ -369,6 +436,8 @@ describe("Cloudflare Worker with real local FastAPI and MCP services", () => {
       body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "edge-test", version: "1" } } }),
     });
     expect(missingKey.status).toBe(401);
+    expect(missingKey.headers.get("WWW-Authenticate")).toBe("Bearer");
+    expect(missingKey.headers.get("X-Content-Type-Options")).toBe("nosniff");
     const invalidKey = await workerFetch(mcpHost, "/mcp", {
       method: "POST",
       headers: { Authorization: "Bearer tlu_" + "x".repeat(48), "Content-Type": "application/json" },
