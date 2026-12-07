@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..activity import activity_page
-from ..auth import Principal, require_principal, require_user_principal
+from ..auth import Principal, require_principal, require_workspace_owner
 from ..database import get_db
 from ..models import Activity
 from ..schemas import ActivityActorType, ActivityEventType, ActivityList
@@ -41,7 +41,7 @@ def list_activities(
 def delete_activity(
     event_id: UUID,
     db: Session = Depends(get_db),
-    principal: Principal = Depends(require_user_principal),
+    principal: Principal = Depends(require_workspace_owner),
 ):
     activity = db.scalar(
         select(Activity).where(Activity.id == event_id, Activity.workspace_id == principal.workspace_id)

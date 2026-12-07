@@ -8,9 +8,9 @@ from ..activity import record_activity
 from ..auth import Principal, require_principal
 from ..database import get_db
 from ..models import Report
+from ..queries import find_active_task
 from ..report_views import report_page, report_view
-from ..schemas import ReportCreate, ReportList
-from .tasks import find_task
+from ..schemas import ReportCreate, ReportEnvelope, ReportList
 
 router = APIRouter(prefix="/api/tasks/{task_id}/reports", tags=["reports"])
 
@@ -23,12 +23,12 @@ def list_reports(
     db: Session = Depends(get_db),
     principal: Principal = Depends(require_principal),
 ):
-    find_task(db, task_id, principal.workspace_id)
+    find_active_task(db, task_id, principal.workspace_id)
     effective_limit = limit if limit is not None else 100
     return report_page(db, task_id, limit=effective_limit, offset=offset)
 
 
-@router.post("", response_model=dict, status_code=201)
+@router.post("", response_model=ReportEnvelope, status_code=201)
 def create_report(
     task_id: UUID,
     payload: ReportCreate,
@@ -36,7 +36,7 @@ def create_report(
     db: Session = Depends(get_db),
     principal: Principal = Depends(require_principal),
 ):
-    task = find_task(db, task_id, principal.workspace_id, lock=True)
+    task = find_active_task(db, task_id, principal.workspace_id, lock=True)
     report = Report(
         task_id=task_id,
         content=payload.content,

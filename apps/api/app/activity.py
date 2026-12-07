@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from .auth import Principal
 from .models import Activity, AgentToken, Task, User
+from .queries import resolve_actor_name
 from .schemas import ActivityActorType, ActivityEventType, ActivityView
 
 
@@ -45,6 +46,7 @@ def activity_page(
     task_id: UUID | None = None,
     limit: int = 100,
     offset: int = 0,
+    include_total: bool = True,
 ) -> dict[str, object]:
     filters = [Activity.workspace_id == workspace_id]
     if event_type is not None:
@@ -54,7 +56,7 @@ def activity_page(
     if task_id is not None:
         filters.append(Activity.task_id == task_id)
 
-    total = db.scalar(select(func.count(Activity.id)).where(*filters)) or 0
+    total = (db.scalar(select(func.count(Activity.id)).where(*filters)) or 0) if include_total else 0
     rows = db.execute(
         select(Activity, Task.title, User.email, AgentToken.name)
         .join(Task, Activity.task_id == Task.id)
@@ -74,7 +76,7 @@ def activity_page(
             actor_type=activity.actor_type,
             actor_user_id=activity.actor_user_id,
             agent_token_id=activity.agent_token_id,
-            actor_name=agent_name if activity.actor_type == "agent" else user_email,
+            actor_name=resolve_actor_name(activity.actor_type, user_email, agent_name),
             request_id=activity.request_id,
             summary=activity.summary,
             occurred_at=activity.occurred_at,
