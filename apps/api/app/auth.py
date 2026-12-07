@@ -1,7 +1,6 @@
 """Request principals derived from the trusted Worker identity or Agent keys."""
 import hmac
 import os
-import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -11,15 +10,14 @@ from uuid import UUID
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .database import get_db
 from .models import AgentToken, User, Workspace, WorkspaceMember
+from .schemas import EMAIL_PATTERN
 
 ActorType = Literal["user", "agent"]
 security = HTTPBearer(auto_error=False)
-_EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
 @dataclass(frozen=True)
@@ -40,73 +38,14 @@ class Principal:
     workspace_role: Literal["owner", "member"]
 
 
-def provision_user_workspace(db: Session, identity: AccessIdentity) -> tuple[User, Workspace]:
-    user = db.scalar(
-        select(User).where(
-            User.access_issuer == identity.issuer,
-            User.access_subject == identity.subject,
-        )
-    )
-    if user is None:
-        user = User(
-            access_issuer=identity.issuer,
-            access_subject=identity.subject,
-            email=identity.email,
-        )
-        db.add(user)
-        try:
-            db.flush()
-        except IntegrityError:
-            db.rollback()
-            user = db.scalar(
-                select(User).where(
-                    User.access_issuer == identity.issuer,
-                    User.access_subject == identity.subject,
-                )
-            )
-            if user is None:
-                raise
-
-    if user.disabled_at is not None:
-        db.rollback()
-        raise HTTPException(status_code=403, detail="user_disabled")
-
-    workspace = db.scalar(
-        select(Workspace).where(Workspace.owner_id == user.id, Workspace.kind == "personal")
-    )
-    if workspace is None:
-        workspace = Workspace(owner_id=user.id, name="Personal workspace", kind="personal")
-        db.add(workspace)
-        try:
-            db.flush()
-            db.add(WorkspaceMember(workspace_id=workspace.id, user_id=user.id, role="owner"))
-            db.flush()
-        except IntegrityError as exc:
-            db.rollback()
-            user = db.scalar(
-                select(User).where(
-                    User.access_issuer == identity.issuer,
-                    User.access_subject == identity.subject,
-                )
-            )
-            if user is None:
-                raise
-            if user.disabled_at is not None:
-                raise HTTPException(status_code=403, detail="user_disabled") from exc
-            workspace = db.scalar(select(Workspace).where(Workspace.owner_id == user.id))
-            if workspace is None:
-                raise
-    membership = db.get(WorkspaceMember, (workspace.id, user.id))
-    if membership is None:
-        membership = WorkspaceMember(workspace_id=workspace.id, user_id=user.id, role="owner")
-        db.add(membership)
-
-    if user.email != identity.email:
-        user.email = identity.email
-    db.commit()
-    db.refresh(user)
-    db.refresh(workspace)
-    return user, workspace
+def parse_workspace_header(request: Request) -> UUID | None:
+    selected = request.headers.get("X-Tasklutein-Workspace-ID")
+    if not selected:
+        return None
+    try:
+        return UUID(selected)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="invalid_workspace_id") from exc
 
 
 def require_access_identity(request: Request) -> AccessIdentity:
@@ -121,7 +60,7 @@ def require_access_identity(request: Request) -> AccessIdentity:
         or len(issuer) > 512
         or not subject
         or len(subject) > 255
-        or not _EMAIL.fullmatch(email)
+        or not EMAIL_PATTERN.fullmatch(email)
         or len(email) > 320
     ):
         raise HTTPException(status_code=401, detail="unauthorized")
@@ -150,12 +89,8 @@ def _user_principal(db: Session, identity: AccessIdentity, request: Request) -> 
     if user.disabled_at is not None:
         raise HTTPException(status_code=403, detail="user_disabled")
 
-    selected = request.headers.get("X-Tasklutein-Workspace-ID")
-    if selected:
-        try:
-            workspace_id = UUID(selected)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail="invalid_workspace_id") from exc
+    workspace_id = parse_workspace_header(request)
+    if workspace_id is not None:
         membership = db.get(WorkspaceMember, (workspace_id, user.id))
         workspace = db.get(Workspace, workspace_id) if membership is not None else None
         if workspace is None:
@@ -225,18 +160,19 @@ def require_principal(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
     db: Session = Depends(get_db),
 ) -> Principal:
+    if credentials is None and request.headers.get("Authorization") is not None:
+        raise HTTPException(
+            status_code=401,
+            detail="unauthorized",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     if credentials is not None:
         if credentials.scheme.lower() != "bearer":
-            raise HTTPException(status_code=401, detail="unauthorized")
+            raise HTTPException(status_code=401, detail="unauthorized", headers={"WWW-Authenticate": "Bearer"})
         principal = _agent_principal(db, credentials.credentials)
-        selected = request.headers.get("X-Tasklutein-Workspace-ID")
-        if selected:
-            try:
-                workspace_id = UUID(selected)
-            except ValueError as exc:
-                raise HTTPException(status_code=400, detail="invalid_workspace_id") from exc
-            if workspace_id != principal.workspace_id:
-                raise HTTPException(status_code=404, detail="workspace_not_found")
+        workspace_id = parse_workspace_header(request)
+        if workspace_id is not None and workspace_id != principal.workspace_id:
+            raise HTTPException(status_code=404, detail="workspace_not_found")
         return principal
     return _user_principal(db, require_access_identity(request), request)
 
@@ -244,6 +180,12 @@ def require_principal(
 def require_user_principal(principal: Principal = Depends(require_principal)) -> Principal:
     if principal.actor_type != "user":
         raise HTTPException(status_code=403, detail="user_identity_required")
+    return principal
+
+
+def require_workspace_owner(principal: Principal = Depends(require_user_principal)) -> Principal:
+    if principal.workspace_role != "owner":
+        raise HTTPException(status_code=403, detail="workspace_owner_required")
     return principal
 
 
