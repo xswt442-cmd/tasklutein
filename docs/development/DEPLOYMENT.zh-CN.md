@@ -29,11 +29,11 @@ docker compose -f deploy/compose.yml --env-file deploy/.env.preview.example conf
 
 `npm run build:worker` 执行 Wrangler dry-run，`docker compose config --quiet` 只校验 Compose 配置。二者都不会检查运行中的生产服务。
 
-`npx wrangler preview --name dev` 更新 Web Preview，`npx wrangler preview --name mcp` 更新专用的 MCP Preview，两者也可以由推送 `dev` 触发的 `.github/workflows/deploy-preview.yml` 自动部署（需在 GitHub `preview` 环境配置 `CLOUDFLARE_API_TOKEN`）。
+`npx wrangler preview --name dev` 更新 Web Preview，`npx wrangler preview --name mcp` 更新专用的 MCP Preview，两者也可以由推送 `dev` 触发的 `.github/workflows/deploy-preview.yml` 自动部署（需在 GitHub `preview` 环境配置 `CLOUDFLARE_API_TOKEN`）。工作流随后只跑不需要身份的边界烟测：`npm run smoke:preview` 校验前端、公开健康检查和未认证的 API/MCP 拒绝。
 
-如果 GitHub `preview` 环境另行配置了 `PREVIEW_AUTH_SECRET`（至少 32 个字符），工作流会通过 `wrangler preview --secrets-file` 将其注入两个 Preview 部署，Preview 改用轻量的预览测试认证：浏览器可通过 `/__preview/login` 切换 `owner`（`preview-owner@example.test`）或 `member`（`preview-member@example.test`）的 HMAC 签名 Cookie，脚本则通过 `TASKLUTEIN_PREVIEW_KEY`（请求头 `X-Tasklutein-Preview-Key`）运行 `npm run smoke:preview` 和 `npm run e2e:preview`。该模式仅对 `.preview.` 与本地 hostname 生效，生产域名即使误设该变量也不会启用。未配置 `PREVIEW_AUTH_SECRET` 时，Preview 仍按 `ACCESS_TEAM_DOMAIN` 与 `ACCESS_AUD` 校验 Cloudflare Access，可使用 `TASKLUTEIN_PREVIEW_ACCESS_COOKIE`。
+Preview 的 `/api/*` 同样由 Cloudflare Access 保护：Access 应用只放行维护者邮箱，IdP 使用 `cloudflare` 账号登录（浏览器已登录 Cloudflare 时无需验证码），会话时长 720 小时；更具体的 `/api/health` 应用为 `bypass`，保持公开。需要身份验证的 `npm run e2e:preview` 不放进 CI，由维护者在完成一次浏览器登录后，用 `TASKLUTEIN_PREVIEW_ACCESS_COOKIE` 与 `TASKLUTEIN_PREVIEW_MCP_URL` 手动执行；可选 `TASKLUTEIN_PREVIEW_WORKSPACE_ID` 或 `TASKLUTEIN_PREVIEW_AGENT_KEY`，未提供 Agent 密钥时脚本会创建并在结束后删除临时密钥与测试任务。
 
-运行 `npm run e2e:preview` 前需将 `TASKLUTEIN_PREVIEW_MCP_URL` 指向专用 MCP Preview 主机，可选配置 `TASKLUTEIN_PREVIEW_WORKSPACE_ID` 或 `TASKLUTEIN_PREVIEW_AGENT_KEY`。未提供 Agent 密钥时，脚本会创建并在结束后删除临时密钥与测试任务。Cookie、预览密钥和工作区 ID 不得写入日志或提交，也不要对 Production 使用 Preview 脚本。
+如需在不接 Access 的临时环境调试，可在部署时额外提供 `PREVIEW_AUTH_SECRET`（至少 32 个字符），Preview 会切换到 `/__preview/login` 的预置测试身份（`owner`/`member`），且该模式仅对 `.preview.` 与本地 hostname 生效。Cookie、预览密钥和工作区 ID 不得写入日志或提交，也不要对 Production 使用 Preview 脚本。
 
 ## PostgreSQL 基线与迁移
 

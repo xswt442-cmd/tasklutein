@@ -20,6 +20,7 @@ This file records shipped features, fixes, compatibility changes, and upgrade re
 - 修复任务详情页桌面端两列布局错位与概览页移动端 2×2 统计卡片对称排版。
 - 新增 `scripts/deploy-backend.sh`，在服务器上按 `db → 备份 → 迁移 → 替换 api/mcp → 健康检查` 的顺序发布后端，失败时输出当前步骤和上一版镜像 ID，并在 Compose 中设置日志轮转上限。
 - 新增 `scripts/preview-autodeploy.sh`，由宿主机 systemd timer 跟随 `dev` 自动发布 Preview 后端：仅在提交变化时部署，不重复构建失败提交，成功后清理未标记镜像。`scripts/deploy-backend.sh` 支持 `--project`、`--env-file` 和 `--compose-file`，仅 Production 会在迁移前备份。
+- Preview 的 `/api/*` 改由 Cloudflare Access 保护：使用 `cloudflare` 身份提供方登录（已登录 Cloudflare 时无需验证码），策略仅放行维护者邮箱，会话时长 720 小时。`deploy-preview.yml` 部署后只跑无需身份的边界烟测，需要身份的 `e2e:preview` 由维护者本地手动执行。
 - 镜像构建支持 `PIP_INDEX_URL` 和 `NPM_CONFIG_REGISTRY` 构建参数，网络受限的宿主机可改用其他包索引，留空时保持原有行为。
 
 **修复**
@@ -48,6 +49,7 @@ This file records shipped features, fixes, compatibility changes, and upgrade re
 - Modularize backend API and frontend components, replace all native `window.confirm` calls with `ConfirmDialog`, fix the desktop 2-column task-detail layout, and align the mobile 2×2 overview stats grid.
 - Add `scripts/deploy-backend.sh` to release the backend on the server in the order `db → backup → migrations → replace api/mcp → health check`, reporting the current step and the previous image ID on failure; cap log size for the API, MCP, and Tunnel containers in Compose.
 - Add `scripts/preview-autodeploy.sh` to release the Preview backend from a host systemd timer that follows `dev`: it deploys only when the commit changes, does not rebuild a failed commit, and prunes untagged images after success; `scripts/deploy-backend.sh` accepts `--project`, `--env-file`, and `--compose-file`, and only Production is backed up before migrating.
+- Protect Preview `/api/*` with Cloudflare Access using the `cloudflare` identity provider (no one-time code when Cloudflare is already signed in), an allow policy limited to the maintainer's email, and a 720-hour session. `deploy-preview.yml` runs only identity-free boundary checks after deploying; the authenticated `e2e:preview` runs locally.
 - Image builds accept `PIP_INDEX_URL` and `NPM_CONFIG_REGISTRY` build args so a host with a restricted network can use another package index; leaving them empty keeps the previous behavior.
 
 **Fixed**
