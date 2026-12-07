@@ -45,6 +45,40 @@ def issue_agent_key(client: TestClient, name: str = "pytest Agent") -> str:
     return response.json()["secret"]
 
 
+def bootstrap_identity(client: TestClient, subject: str, email: str) -> dict[str, str]:
+    headers = user_headers(subject=subject, email=email)
+    response = client.post("/api/session/bootstrap", headers=headers)
+    assert response.status_code == 200, response.text
+    return headers
+
+
+def workspace_headers(headers: dict[str, str], workspace_id: str) -> dict[str, str]:
+    return {**headers, "X-Tasklutein-Workspace-ID": workspace_id}
+
+
+def create_team_and_invite(client: TestClient, member_headers: dict[str, str]) -> tuple[str, str]:
+    created = client.post("/api/workspaces", headers=user_headers(), json={"name": "Small team"})
+    assert created.status_code == 201, created.text
+    workspace_id = created.json()["workspace"]["id"]
+    invitation = client.post(
+        f"/api/workspaces/{workspace_id}/invitations",
+        headers=user_headers(),
+        json={"email": member_headers["X-Tasklutein-Access-Email"]},
+    )
+    assert invitation.status_code == 201, invitation.text
+    invitation_id = invitation.json()["invitation"]["id"]
+    accepted = client.post(f"/api/invitations/{invitation_id}/accept", headers=member_headers)
+    assert accepted.status_code == 200, accepted.text
+    return workspace_id, invitation_id
+
+
+@pytest.fixture()
+def postgres_database(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    from pg_helpers import postgres_database_session
+
+    yield from postgres_database_session(monkeypatch)
+
+
 @pytest.fixture()
 def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setenv("EDGE_GATEWAY_TOKEN", GATEWAY_TOKEN)
