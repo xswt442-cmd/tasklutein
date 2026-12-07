@@ -37,8 +37,12 @@ for (const [left, right] of pairs) {
     failures += 1;
     continue;
   }
+  const stripCodeBlocks = (markdown) =>
+    markdown
+      .replace(/^```[\s\S]*?^```/gm, "")
+      .replace(/^~~~[\s\S]*?^~~~/gm, "");
   const levels = (file) =>
-    [...readFileSync(resolve(file), "utf8").matchAll(/^(#{1,6})\s+.+$/gm)]
+    [...stripCodeBlocks(readFileSync(resolve(file), "utf8")).matchAll(/^(#{1,6})\s+.+$/gm)]
       .map((match) => match[1].length);
   const a = levels(left);
   const b = levels(right);
