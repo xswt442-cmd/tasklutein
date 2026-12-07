@@ -2,6 +2,13 @@ const previewWebUrl = new URL(process.env.TASKLUTEIN_PREVIEW_URL ?? "https://dev
 const previewMcpUrlValue = process.env.TASKLUTEIN_PREVIEW_MCP_URL;
 const originUrl = new URL(process.env.TASKLUTEIN_PREVIEW_ORIGIN ?? "https://preview-origin-tasklutein.xswt.fyi");
 const accessCookie = process.env.TASKLUTEIN_PREVIEW_ACCESS_COOKIE ?? "";
+const previewKey = process.env.TASKLUTEIN_PREVIEW_KEY ?? "";
+const previewUser = process.env.TASKLUTEIN_PREVIEW_USER ?? "owner";
+const authHeaders = previewKey
+  ? { "X-Tasklutein-Preview-Key": previewKey, "X-Tasklutein-Preview-User": previewUser }
+  : accessCookie
+    ? { Cookie: accessCookie }
+    : undefined;
 
 if (!previewMcpUrlValue) {
   throw new Error("TASKLUTEIN_PREVIEW_MCP_URL must point to the dedicated Preview MCP hostname");
@@ -45,14 +52,14 @@ const checks = [
   },
 ];
 
-if (accessCookie) checks.push(
+if (authHeaders) checks.push(
   {
     name: "Authenticated Preview API health",
     url: new URL("/api/health", previewWebUrl),
     method: "GET",
     expectedStatuses: [200],
     expectedBody: (body) => body?.status === "ok",
-    headers: { Cookie: accessCookie, Origin: previewWebUrl.origin },
+    headers: { ...authHeaders, Origin: previewWebUrl.origin },
   },
   {
     name: "Preview Web host rejects MCP paths",
@@ -60,7 +67,7 @@ if (accessCookie) checks.push(
     method: "GET",
     expectedStatuses: [404],
     expectedBody: (body) => body?.code === "path_not_allowed",
-    headers: { Cookie: accessCookie, Origin: previewWebUrl.origin },
+    headers: { ...authHeaders, Origin: previewWebUrl.origin },
   },
 );
 

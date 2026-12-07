@@ -10,16 +10,24 @@ const expectedTools = JSON.parse(
 const previewWebUrl = new URL(process.env.TASKLUTEIN_PREVIEW_URL ?? "https://dev.preview.tasklutein.xswt.fyi");
 const previewMcpUrlValue = process.env.TASKLUTEIN_PREVIEW_MCP_URL;
 const previewAccessCookie = process.env.TASKLUTEIN_PREVIEW_ACCESS_COOKIE ?? "";
+const previewKey = process.env.TASKLUTEIN_PREVIEW_KEY ?? "";
+const previewUser = process.env.TASKLUTEIN_PREVIEW_USER ?? "owner";
 const suppliedAgentKey = process.env.TASKLUTEIN_PREVIEW_AGENT_KEY ?? "";
 const previewWorkspaceId = process.env.TASKLUTEIN_PREVIEW_WORKSPACE_ID ?? "";
 const userAgent = "Tasklutein-Preview-E2E/1.0";
 
-if (!previewMcpUrlValue || !previewAccessCookie.includes("CF_Authorization=") ||
+const hasPreviewKey = previewKey.length >= 32;
+const hasAccessCookie = previewAccessCookie.includes("CF_Authorization=");
+if (!previewMcpUrlValue || (!hasPreviewKey && !hasAccessCookie) ||
+    (previewUser !== "owner" && previewUser !== "member") ||
     (suppliedAgentKey && !suppliedAgentKey.startsWith("tlu_")) ||
     (previewWorkspaceId && !/^[0-9a-f-]{36}$/i.test(previewWorkspaceId))) {
-  console.error("Preview E2E needs a Web Access cookie and dedicated MCP URL; an optional workspace ID and Agent key can select a team workspace.");
+  console.error("Preview E2E needs TASKLUTEIN_PREVIEW_KEY (or Web Access cookie) and dedicated MCP URL; an optional workspace ID and Agent key can select a team workspace.");
   process.exit(1);
 }
+const previewAuthHeaders = hasPreviewKey
+  ? { "X-Tasklutein-Preview-Key": previewKey, "X-Tasklutein-Preview-User": previewUser }
+  : { Cookie: previewAccessCookie };
 
 const previewMcpUrl = new URL(previewMcpUrlValue);
 if ([previewWebUrl, previewMcpUrl].some((url) => url.protocol !== "https:" || url.pathname !== "/")) {
@@ -45,18 +53,19 @@ const agentComment = "[smoke-test] MCP Agent report comment " + marker;
 
 function safeErrorDetail(error) {
   if (!(error instanceof Error)) return "request failed";
-  return error.message
+  let msg = error.message
     .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
     .replace(/CF_Authorization=[^;\s]+/gi, "CF_Authorization=[redacted]")
-    .replace(/tlu_[A-Za-z0-9_-]+/g, "[redacted-agent-key]")
-    .slice(0, 200);
+    .replace(/tlu_[A-Za-z0-9_-]+/g, "[redacted-agent-key]");
+  if (previewKey) msg = msg.replaceAll(previewKey, "[redacted-preview-key]");
+  return msg.slice(0, 200);
 }
 
 async function webApiRequest(method, path, body, expectedStatus) {
   const response = await fetch(new URL(path, previewWebUrl), {
     method,
     headers: {
-      Cookie: previewAccessCookie,
+      ...previewAuthHeaders,
       Origin: previewWebUrl.origin,
       Accept: "application/json",
       "User-Agent": userAgent,
