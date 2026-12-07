@@ -176,13 +176,15 @@ afterEach(() => {
   cleanup();
   setApiWorkspaceId(null);
   unavailableWorkspaceId = null;
+  window.localStorage.clear();
+  delete document.documentElement.dataset.theme;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 async function enterWorkspace() {
   render(createElement(App));
-  await screen.findByRole("heading", { name: "Overview" });
+  await screen.findByRole("heading", { name: "概览" });
 }
 
 function testHeaders(subject = testSubject, email = testEmail) {
@@ -940,5 +942,79 @@ describe("Tasklutein browser workflow over the real FastAPI HTTP API", () => {
     fireEvent.change(screen.getByLabelText("切换工作区"), { target: { value: personalId } });
     await screen.findByRole("heading", { name: "任务" });
     expect(window.location.pathname).toBe("/tasks");
+  }, 20_000);
+
+  it("persists selected themes across remount and renders StatusBadge and Agent SourceBadge", async () => {
+    let meta = document.querySelector('meta[name="theme-color"]') as HTMLMetaElement | null;
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.name = "theme-color";
+      meta.content = "#f4f7f1";
+      document.head.appendChild(meta);
+    }
+
+    const tokenRes = await nativeFetch(new URL("/api/agent-tokens", apiOrigin), {
+      method: "POST",
+      headers: { ...testHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "P4 Badge Agent" }),
+    });
+    expect(tokenRes.status).toBe(201);
+    const { secret } = (await tokenRes.json()) as { secret: string };
+
+    const taskRes = await nativeFetch(new URL("/api/tasks", apiOrigin), {
+      method: "POST",
+      headers: { ...testHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ title: `P4 Badge Task ${Date.now()}`, status: "in_progress" }),
+    });
+    expect(taskRes.status).toBe(201);
+    const { task } = (await taskRes.json()) as { task: { id: string } };
+
+    const agentReportRes = await nativeFetch(new URL(`/api/tasks/${task.id}/reports`, apiOrigin), {
+      method: "POST",
+      headers: {
+        "X-Tasklutein-Gateway": gatewayToken,
+        Authorization: `Bearer ${secret}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ content: "Agent progress report for P4 badge check" }),
+    });
+    expect(agentReportRes.status).toBe(201);
+
+    await enterWorkspace();
+
+    // Verify theme switching in Settings page and persistence across remount.
+    fireEvent.click(screen.getAllByRole("link", { name: "设置" })[0]!);
+    await screen.findByRole("heading", { name: "外观配色" });
+
+    const themePicker = screen.getByRole("group", { name: "外观配色选择" });
+    fireEvent.click(within(themePicker).getByRole("button", { name: /冷岩/ }));
+    expect(document.documentElement.dataset.theme).toBe("slate");
+    expect(meta.content).toBe("#f3f5f8");
+    expect(window.localStorage.getItem("tasklutein-theme")).toBe("slate");
+
+    fireEvent.click(within(themePicker).getByRole("button", { name: /暖砚/ }));
+    expect(document.documentElement.dataset.theme).toBe("sand");
+    expect(meta.content).toBe("#f7f4ee");
+    expect(window.localStorage.getItem("tasklutein-theme")).toBe("sand");
+
+    // Switch to dark pine via shell quick switcher.
+    fireEvent.click(screen.getAllByRole("button", { name: "切换到深松主题" })[0]!);
+    expect(document.documentElement.dataset.theme).toBe("pine");
+    expect(meta.content).toBe("#0f1714");
+    expect(window.localStorage.getItem("tasklutein-theme")).toBe("pine");
+
+    cleanup();
+    window.history.replaceState(null, "", "/");
+    await enterWorkspace();
+    expect(document.documentElement.dataset.theme).toBe("pine");
+    expect(meta.content).toBe("#0f1714");
+
+    // Verify StatusBadge and Agent SourceBadge on task detail.
+    fireEvent.click(screen.getAllByRole("link", { name: "任务" })[0]!);
+    await screen.findByRole("heading", { name: "任务" });
+    fireEvent.click(await screen.findByText(task.id ? /P4 Badge Task/ : ""));
+    await screen.findByText("Agent progress report for P4 badge check");
+    expect(screen.getAllByText("进行中").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Agent").length).toBeGreaterThan(0);
   }, 20_000);
 });
