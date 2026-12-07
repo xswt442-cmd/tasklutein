@@ -8,23 +8,58 @@ This file records shipped features, fixes, compatibility changes, and upgrade re
 
 ### 简体中文
 
+**新增**
+- 新增团队重命名（`PATCH /api/workspaces/{id}`）、撤回待处理邀请（`DELETE /api/workspaces/{id}/invitations/{invitation_id}`）、成员主动退队（`POST /api/workspaces/{id}/leave`）和归档任务恢复（`POST /api/history/tasks/{id}/restore`）。
+- 支持在 `POST /api/tasks` 直接指定负责人，并扩展 `/api/overview` 与 `/api/inbox` 的筛选和计数能力。
+- MCP 服务新增 `get_whoami`、`list_workspace_members`、`get_overview`、`list_activity`、`list_archived_tasks`、`get_archived_task` 6 个只读工具（共 15 个工具）以及 HTTP `/health` 健康检查接口。
+- 前端新增 4 套配色主题（鼠尾草、冷岩、暖砚与深松暗色模式）及首绘前防闪烁加载，并增加任务状态标签与 `Agent` 来源标识。
+
 **改进**
-- 新增 `scripts/deploy-backend.sh`，在服务器上按 `db → 备份 → 迁移 → 替换 api/mcp → 健康检查` 的顺序完成后端发布，失败时输出当前步骤和上一版镜像 ID；Compose 中为 API、MCP 和 Tunnel 容器设置日志轮转上限。
-- 新增 `scripts/preview-autodeploy.sh`，由宿主机 systemd timer 跟随 `dev` 自动发布 Preview 后端：仅在提交变化时部署，失败的提交不会重复构建，成功后清理未标记镜像；`scripts/deploy-backend.sh` 支持 `--project`、`--env-file` 和 `--compose-file`，且只有 Production 会在迁移前备份。
-- 镜像构建支持 `PIP_INDEX_URL` 和 `NPM_CONFIG_REGISTRY` 构建参数，网络受限的宿主机可改用其他包索引；留空时行为不变。
+- 拆分后端 API 与前端页面和组件模块，将原生 `window.confirm` 全部替换为模态 `ConfirmDialog`。
+- 修复任务详情页桌面端两列布局错位与概览页移动端 2×2 统计卡片对称排版。
+- 新增 `scripts/deploy-backend.sh`，在服务器上按 `db → 备份 → 迁移 → 替换 api/mcp → 健康检查` 的顺序发布后端，失败时输出当前步骤和上一版镜像 ID，并在 Compose 中设置日志轮转上限。
+- 新增 `scripts/preview-autodeploy.sh`，由宿主机 systemd timer 跟随 `dev` 自动发布 Preview 后端：仅在提交变化时部署，不重复构建失败提交，成功后清理未标记镜像。`scripts/deploy-backend.sh` 支持 `--project`、`--env-file` 和 `--compose-file`，仅 Production 会在迁移前备份。
+- 镜像构建支持 `PIP_INDEX_URL` 和 `NPM_CONFIG_REGISTRY` 构建参数，网络受限的宿主机可改用其他包索引，留空时保持原有行为。
+
+**修复**
+- 修复后端网关中间件缺失或过短 `EDGE_GATEWAY_TOKEN` 未阻断、`PUT` 评审预检、非 Bearer 401 `WWW-Authenticate` 缺失、分块请求体大小校验及跨工作区时间序列化格式不一致问题。
+- 修复成员退队或被移除时误清空归档快照负责人及旧密钥未彻底清除的问题。
+- 修复 Edge Worker 对畸形 `Host`、无效配置和 `/api/.../` 尾斜杠的处理。
 
 **安全**
-- 将 `body-parser`、`fast-uri` 和 `qs` 更新至已修复版本，修复压缩请求解析拒绝服务、URI scheme 编码歧义和逗号数组序列化异常；同步更新受影响的 Wrangler、Miniflare、Vitest 和 Undici 开发工具依赖。
+- 团队内收紧权限边界：删除或归档任务、恢复或清除归档及删除活动记录限制为所有者操作，Agent 密钥对创建者本人和所有者隔离，评论删除限制为作者或所有者，Edge 错误与重定向响应附带 `nosniff` 与 `no-store`。
+- 将 `body-parser`、`fast-uri` 和 `qs` 更新至已修复版本，修复压缩请求解析拒绝服务、URI scheme 编码歧义和逗号数组序列化异常，并同步更新受影响的 Wrangler、Miniflare、Vitest 和 Undici 依赖。
+
+**兼容性**
+- MCP `get_task` 返回拍平后的 `{ task, reports, reports_total, reports_limit, reports_offset }`，移除原先多余的 `task.task` 嵌套层。
+- `DELETE /api/history/tasks/{id}` 对活跃任务返回 `409 task_not_archived`，`GET /api/inbox` 默认排除 `done` 任务（传入 `include_done=true` 可包含）。
+- 权限收紧：`Member` 调用所有者专属写接口或越权管理他人 Agent 密钥与评论将返回 `403`。本版本无数据库迁移，沿用 `0.1.3` 的表结构。
 
 ### English
 
-**Improvements**
+**Added**
+- Add team renaming (`PATCH /api/workspaces/{id}`), pending invitation withdrawal (`DELETE /api/workspaces/{id}/invitations/{invitation_id}`), member self-leave (`POST /api/workspaces/{id}/leave`), archived task restore (`POST /api/history/tasks/{id}/restore`), `assignee_user_id` on `POST /api/tasks`, and expanded `/api/overview` and `/api/inbox` filters and counters.
+- Add 6 read-only MCP tools (`get_whoami`, `list_workspace_members`, `get_overview`, `list_activity`, `list_archived_tasks`, `get_archived_task`, totaling 15 tools) and the HTTP MCP `/health` endpoint.
+- Add 4 frontend color themes (Sage, Slate, Sand, and Pine dark mode) with pre-paint initialization, plus semantic task status and `Agent` source badges.
+
+**Improved**
+- Modularize backend API and frontend components, replace all native `window.confirm` calls with `ConfirmDialog`, fix the desktop 2-column task-detail layout, and align the mobile 2×2 overview stats grid.
 - Add `scripts/deploy-backend.sh` to release the backend on the server in the order `db → backup → migrations → replace api/mcp → health check`, reporting the current step and the previous image ID on failure; cap log size for the API, MCP, and Tunnel containers in Compose.
 - Add `scripts/preview-autodeploy.sh` to release the Preview backend from a host systemd timer that follows `dev`: it deploys only when the commit changes, does not rebuild a failed commit, and prunes untagged images after success; `scripts/deploy-backend.sh` accepts `--project`, `--env-file`, and `--compose-file`, and only Production is backed up before migrating.
 - Image builds accept `PIP_INDEX_URL` and `NPM_CONFIG_REGISTRY` build args so a host with a restricted network can use another package index; leaving them empty keeps the previous behavior.
 
+**Fixed**
+- Fix missing fail-closed check on short `EDGE_GATEWAY_TOKEN`, `PUT` review CORS preflight, non-Bearer `401` `WWW-Authenticate` header, chunked request body size checks, and UTC ISO-8601 `Z` timestamp serialization.
+- Preserve archived task assignee snapshots and hard-delete team Agent keys when a member leaves or is removed; fix Edge Worker validation for malformed `Host`, invalid configuration, and `/api/.../` trailing slashes.
+
 **Security**
+- Tighten team workspace permissions: task deletion, archive restore or clearing, and activity deletion require workspace `owner`; Agent keys are isolated to their creator or `owner`; comment deletion is limited to the author or `owner`; Edge error/redirect responses include `nosniff` and `no-store`.
 - Update `body-parser`, `fast-uri`, and `qs` to patched versions, addressing compressed-request parsing DoS, URI scheme decoding ambiguity, and comma-array serialization exceptions; update the affected Wrangler, Miniflare, Vitest, and Undici development-tool dependencies.
+
+**Compatibility**
+- MCP `get_task` now returns a flattened `{ task, reports, reports_total, reports_limit, reports_offset }` payload without the extra `task.task` wrapper.
+- `DELETE /api/history/tasks/{id}` returns `409 task_not_archived` for active tasks; `GET /api/inbox` excludes `done` tasks by default unless `include_done=true` is passed.
+- Tightened team permissions return `403` when a non-owner attempts owner-only actions or modifies another user's Agent key or comment. No database migrations are added beyond `0.1.3`.
 
 ## [0.1.3] - 2026-10-25
 

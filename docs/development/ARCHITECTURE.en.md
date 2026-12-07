@@ -32,7 +32,9 @@ The static Web frontend is public; guests see a non-interactive interface previe
 
 The Web Access applications use a 30-day application session, and their Allow Policies inherit that duration. This does not change the global Cloudflare Access session duration. A valid retained cookie can be reused when reopening the site; after expiry, explicit sign-out, or cookie removal, the user must authenticate again.
 
-FastAPI identifies users by Access issuer and subject and creates one personal workspace for a first-time user. Users can also create team workspaces and invite registered accounts; invitees join as members after accepting. Workspace lists and each resource request are authorized against `workspace_members`. The browser selects a workspace with `X-Tasklutein-Workspace-ID`; omitting it selects the personal workspace. The Worker forwards this selection header and strips forged internal identity headers. Tasks, reports, Overview data, activity, history, comments, reviews, and Agent keys are scoped to the selected workspace; a resource outside it is treated as missing. Report source, user attribution, and Agent-key attribution come from the verified identity, not client-supplied ownership fields. If the email for an existing Access identity changes, it is synchronized to the user record.
+FastAPI identifies users by Access issuer and subject and creates one personal workspace for a first-time user. Users can also create team workspaces; Owners can rename teams, invite registered accounts, and withdraw pending invitations, while non-Owner members can leave at any time. Task deletion, archive restore or clearing, and activity deletion require Owner permissions; team Agent keys are scoped to their creator or Owners, and comments can be deleted only by their author or Owners. When a member leaves or is removed, active task assignments are cleared with version increments, archived snapshots remain unchanged, and their team keys are permanently deleted in the same transaction.
+
+Archived tasks and their reports, comments, and reviews are read-only, returning `409 task_archived` on write attempts. Owners can restore archived tasks via `POST /api/history/tasks/{uuid}/restore`, while `DELETE /api/history/tasks/{uuid}` is restricted to archived tasks (`409 task_not_archived` for active tasks). No new database migrations have been added since `0007_team_review_concurrency`.
 
 Users can create multiple Agent keys in the selected workspace, edit their names and expiries, or permanently delete them in Settings. Each key is bound to exactly one workspace, and every authentication checks that its creator remains a member there. Plaintext is returned only once in the create response; the database stores a SHA-256 digest and short display prefix. Key lists expose only `tlu_` plus the next three characters. Deletion physically removes the key row and digest; reports, comments, and activities remain with their `agent_token_id` cleared. The remote MCP host requires `Authorization: Bearer <Agent key>` and validates the key through `/api/agent/whoami`. Removing a member invalidates their team key without affecting their personal keys. MCP does not use the browser's Cloudflare Access session.
 
@@ -60,16 +62,16 @@ After a task has been archived, an older backend that ignores `archived_at` coul
 
 ## MCP Transports and Limits
 
-`apps/mcp/src/server.ts` provides eight tools, including paginated task, report, and report-comment readers; `index.ts` provides the local stdio adapter; `http.ts` implements the remote Streamable HTTP server. Remote MCP uses stateless HTTP: each POST uses an independent transport and returns JSON. It has no cross-request session state, server-initiated notifications, or event replay. The HTTP server accepts POST only, with a 1 MiB request-body limit. OAuth, dynamic client registration, and public MCP Registry publication are not implemented. Clients need support for a custom Authorization header.
+`apps/mcp/src/server.ts` and `tool-names.json` define and validate 15 tools covering task, report, comment, and review operations alongside read-only workspace, member, overview, activity, and archive queries. `index.ts` provides the local stdio adapter; `http.ts` implements the stateless Streamable HTTP server with `/health`, accepting POST requests up to 1 MiB. Clients need support for a custom `Authorization` header.
 
 The Worker forwards HTTP requests and response streams to the origin. The remote MCP host is separate from the Web host; `/mcp` on the Web host is not forwarded to the MCP server. MCP GET/SSE capabilities depend on the server transport implementation; the current stateless service does not provide a durable resumable SSE session.
 
 ## Code Boundaries
 
-- `apps/web/`: React interface and Vite/Tailwind build.
-- `apps/edge/`: Cloudflare Worker, Access JWT verification, host/path routing, HTTP gateway, and static Assets binding.
-- `apps/api/`: FastAPI application, PostgreSQL models, Alembic migrations, and API tests.
-- `apps/mcp/`: Node MCP stdio/HTTP adapters using the FastAPI REST API.
+- `apps/web/`: React interface, modularized `api/`/`hooks/`/`lib/`/`components/`/`pages/`, 4 CSS-variable color themes, and Vite/Tailwind build.
+- `apps/edge/`: Cloudflare Worker, Access JWT verification, host/config validation, path normalization, and static Assets binding.
+- `apps/api/`: FastAPI application (`errors.py`, `middleware.py`, `provisioning.py`, `queries.py`, and domain-split `routers/`), PostgreSQL models, Alembic migrations, and domain-split tests.
+- `apps/mcp/`: Node MCP stdio/HTTP adapters calling FastAPI REST API, `tool-names.json`, and 15 registered tools.
 - `apps/api/migrations/0001_init.sql`: base SQL bootstrap for a new PostgreSQL volume.
 - `deploy/`: Docker Compose, Caddy, and Tunnel configuration.
 - `scripts/` and `tests/`: repository maintenance tools and cross-service integration tests.

@@ -4,7 +4,7 @@
 
 ## 公网入口与认证
 
-Web 和远程 MCP 使用各自配置的 Cloudflare Worker hostname。Web 主机提供静态页面和 `/api/*`，MCP 主机只提供精确路径 `/mcp`，该主机上的其他路径返回 `404`。Web 主机上的 `/mcp` 不会转发到 MCP Server。请使用部署配置中的 `<web-host>` 和 `<mcp-host>`，不要把两种入口混成一个 URL。
+Web 和远程 MCP 使用各自配置的 Cloudflare Worker hostname。Web 主机提供静态页面和 `/api/*`，MCP 主机只提供精确路径 `/mcp`，该主机上的其他路径返回 `404`。Worker 会校验 `Host` 格式与 `WEB_HOST`/`MCP_HOST`/`ACCESS_TEAM_DOMAIN` 配置：畸形 `Host` 返回 `400 invalid_host`，配置无效或 `WEB_HOST === MCP_HOST` 返回 `503 gateway_not_configured`。`/api` 裸路径返回 `404 path_not_allowed`，带尾斜杠的 `/api/.../` 路径会规范化后再转发，所有错误和重定向响应均附带 `X-Content-Type-Options: nosniff` 和 `Cache-Control: no-store`，MCP 401 响应附带 `WWW-Authenticate: Bearer`。
 
 网页前端可由游客浏览，游客看到的界面不请求工作区数据，也不提供业务操作。Web API 路径 `/api/*` 由 Cloudflare Access 保护。Worker 验证 Access JWT 后，将签发方、subject 和已验证邮箱作为内部身份 Header 转发给 FastAPI，并移除客户端伪造的同名 Header。除 `GET /api/health` 外，Web API 要求已建立的用户身份。浏览器登录后调用 `POST /api/session/bootstrap`，由它建立或读取用户和默认个人工作区。`GET /api/session/login` 是 Worker 提供的 Access 登录入口，验证后重定向到首页。浏览器不发送业务 Bearer Token。
 
@@ -28,13 +28,13 @@ Web Cloudflare Access 应用的会话时长为 30 天，Allow Policy 继承应�
 
 `POST /api/agent-tokens` 接受 `{"name":"Build agent","expires_at":null}`。`name` 长度为 1–80 个字符。可选的 `expires_at` 必须带时区，并且是未来的时间。成功返回 `201`，包含一次性明文 `secret` 和不含明文的 `token` 元数据。服务端只保存密钥摘要和显示前缀，明文只在创建响应中出现，之后不能通过 API 再次读取。
 
-元数据中的 `prefix` 由 `tlu_` 和紧随其后的 3 个密钥字符组成。列表和更新响应不包含其余密钥字符、明文或摘要。列表包含 `id`、`name`、`prefix`、创建时间、到期时间和撤销时间。升级前已撤销的密钥仍会列出，直到用户删除。
+元数据中的 `prefix` 由 `tlu_` 和紧随其后的 3 个密钥字符组成。列表包含 `id`、`name`、`prefix`、`created_at`、`expires_at`、`revoked_at`、`created_by_user_id`、`created_by_email` 与 `is_expired`。团队工作区中只有密钥创建者或团队所有者可查看、编辑和删除对应密钥，越权操作返回 `403 agent_token_forbidden`。`GET /api/agent/whoami` 同时返回 `workspace_name`、`workspace_kind` 和 `workspace_role`。
 
 `PATCH` 可以分别更新 `name` 和 `expires_at`，将 `expires_at` 设为 `null` 表示永不过期。只有当前工作区的未撤销密钥可以更新。已撤销的密钥返回 `409`，其他工作区的密钥返回 `404`。
 
 `DELETE` 永久删除密钥行并返回 `204`，重复删除返回 `404`。关联的汇报、评论和活动保留，`agent_token_id` 置空，因此历史记录不再显示该密钥名称。
 
-Agent 密钥只允许在 MCP 身份验证和 MCP 所调用的 API 中使用。通过 Web hostname 发起的 `/api/*` 请求按 Web 身份认证，该 hostname 不提供使用 Agent Bearer 密钥的公共 REST 登录方式。
+Agent 密钥只允许在 MCP 身份验证和 MCP 所调用的 API 中使用。通过 Web hostname 发起的 `/api/*` 请求按 Web 身份认证，非 Bearer `Authorization` 请求头会返回 `401` 与 `WWW-Authenticate: Bearer`。
 
 ## 工作区、邀请与成员
 
@@ -42,15 +42,18 @@ Agent 密钥只允许在 MCP 身份验证和 MCP 所调用的 API 中使用。�
 | --- | --- | --- |
 | GET | `/api/workspaces` | 列出当前用户所属工作区及角色 |
 | POST | `/api/workspaces` | 创建团队工作区；创建者为 Owner |
-| GET | `/api/workspaces/{workspace_id}/members` | 查看团队成员 |
+| PATCH | `/api/workspaces/{workspace_id}` | Owner 重命名团队工作区 |
+| GET | `/api/workspaces/{workspace_id}/members` | 查看个人或团队工作区成员（Web 用户及本工作区 Agent 均可读） |
 | GET | `/api/workspaces/{workspace_id}/invitations` | Owner 查看团队邀请 |
 | POST | `/api/workspaces/{workspace_id}/invitations` | Owner 邀请已注册用户 |
+| DELETE | `/api/workspaces/{workspace_id}/invitations/{invitation_id}` | Owner 撤回待处理邀请 |
 | GET | `/api/invitations` | 列出发给当前用户的邀请 |
 | POST | `/api/invitations/{invitation_id}/accept` | 接受邀请并加入团队 |
 | POST | `/api/invitations/{invitation_id}/decline` | 拒绝邀请 |
 | DELETE | `/api/workspaces/{workspace_id}/members/{user_id}` | Owner 移除成员 |
+| POST | `/api/workspaces/{workspace_id}/leave` | 非 Owner 成员主动退出团队 |
 
-邀请请求体为 `{"email":"member@example.com"}`。邀请目标必须是已有 Tasklutein 账户，服务端不会发送邮件，也不会创建账户。团队角色为 `owner` 和 `member`：Owner 可以邀请或移除成员，团队成员可以访问该工作区的任务、汇报、评论和评审。当前不支持角色变更、Owner 退出或删除团队。被移除的成员立即失去团队访问权，其团队 Agent 密钥也因创建者不再是成员而立即失效。如果该成员是任务负责人，移除操作会在同一个事务中清空负责人、递增相应任务的版本并记录活动。
+邀请请求体为 `{"email":"member@example.com"}`。邀请目标必须是已有未禁用的 Tasklutein 账户，服务端不会发送邮件。团队角色为 `owner` 和 `member`：团队重命名、邀请与撤回、移除成员、删除或归档任务、恢复或清除归档以及删除活动记录均要求 `owner` 权限（非 Owner 返回 `403 workspace_owner_required`，非成员返回 `404`）。成员退出或被移除时，同一事务会清空其在未归档任务上的负责人并递增版本、保留已归档任务快照不动，并物理删除该成员创建的团队 Agent 密钥。
 
 网页请求通过 `X-Tasklutein-Workspace-ID` 选择工作区，FastAPI 每次按成员关系授权，不能靠 Header 获得额外权限，没有该 Header 时使用个人工作区。Agent 密钥固定绑定创建时选定的工作区，不能通过该 Header 切换。Worker 只透传这个选择 Header，并移除伪造的内部身份 Header。
 
@@ -66,13 +69,13 @@ Agent 密钥只允许在 MCP 身份验证和 MCP 所调用的 API 中使用。�
 | GET | `/api/tasks/{uuid}` | 查询当前工作区中的任务 |
 | PATCH | `/api/tasks/{uuid}` | 按读取时的版本修改标题、说明、状态或负责人 |
 | GET | `/api/inbox` | 分页查看分配给当前用户的任务和待评审汇报 |
-| DELETE | `/api/tasks/{uuid}?history=keep` | 归档任务并保留任务快照、汇报和活动 |
-| DELETE | `/api/tasks/{uuid}?history=delete` | 物理删除任务、汇报和活动 |
+| DELETE | `/api/tasks/{uuid}?history=keep` | Owner 归档任务并保留任务快照、汇报和活动 |
+| DELETE | `/api/tasks/{uuid}?history=delete` | Owner 物理删除任务、汇报和活动 |
 
 创建数据：
 
 ```json
-{"title":"Fix release workflow","description":"Run CI and verify results","status":"todo"}
+{"title":"Fix release workflow","description":"Run CI and verify results","status":"todo","assignee_user_id":null}
 ```
 
 状态合法值：`todo`、`in_progress`、`done`。成功创建返回 `201` 和 `{"task":...}`。列表返回 `{"tasks":[],"total":0,"limit":25,"offset":0}`，详情与更新返回 `{"task":...}`，删除成功返回 `204`。不合法字段返回 `422`，当前工作区中不存在的任务返回 `404`。`done` 是任务状态，不表示归档。
@@ -81,13 +84,13 @@ Agent 密钥只允许在 MCP 身份验证和 MCP 所调用的 API 中使用。�
 
 可选负责人字段为 `assignee_user_id`，值必须是当前工作区成员 ID，传 `null` 表示清除负责人。列表参数 `assignee` 可为 `me`、`unassigned` 或当前工作区成员 UUID。负责人被清空时版本会递增，以便正在编辑同一任务的客户端发现冲突。
 
-`GET /api/inbox` 接受 `limit`（1–100，默认 20）和非负 `offset`，按更新时间分页返回 `tasks` 与 `reports`。任务列表包含分配给当前用户的未归档任务。汇报列表包含当前工作区内其他操作者在每个任务提交的最新汇报，并排除当前用户已评审的记录。该接口只做查询，不发送通知。
+`GET /api/inbox` 接受 `kind`（`all`、`tasks`、`reports`）、`include_done`（布尔值，默认 `false`）、`limit`（1–100，默认 20）和 `offset`（0–1000），并返回 `tasks_total`、`reports_total` 与 `pending_invitations_count`。默认排除 `done` 状态任务，传入 `include_done=true` 可包含已完成任务。
 
-当前任务接口、Overview、搜索和 MCP 任务工具只返回 `archived_at` 为空的任务。归档任务只能通过历史接口读取。通过当前任务接口或汇报接口访问归档任务，或者访问其他工作区的任务，都会返回 `404`。
+当前任务接口、Overview、搜索和 MCP 任务工具只返回 `archived_at` 为空的任务。归档任务只能通过历史接口读取。通过当前任务接口或汇报接口访问归档任务返回 `404`。
 
 列表接口接受 `status`、`q`（标题和说明中的不区分大小写字面文本搜索，最多 200 字符）、`sort`（`updated_desc` 或 `created_desc`）、`limit`（1–200）与非负 `offset`。省略 `limit` 时最多返回 200 条，时间相同的记录按 UUID 降序排序。`total` 表示匹配当前筛选条件的全部工作区任务数，与当前页无关。
 
-`GET /api/overview` 返回 `total`、`by_status`、`recent_activities` 和 `generated_at`。状态计数覆盖当前工作区所有当前任务，而不是最近 200 条。最近活动最多五条，并排除其他工作区的记录。
+`GET /api/overview` 返回 `total`、`by_status`、`assigned_to_me_count`、`pending_reviews_count`、`archived_count`、`recent_activities` 和 `generated_at`。状态计数覆盖当前工作区所有当前任务。最近活动最多五条。
 
 ## 汇报 REST API
 
@@ -96,13 +99,13 @@ Agent 密钥只允许在 MCP 身份验证和 MCP 所调用的 API 中使用。�
 | GET | `/api/tasks/{uuid}/reports` | 分页查询当前工作区任务的汇报 |
 | POST | `/api/tasks/{uuid}/reports` | 追加汇报并返回 `201` |
 
-每条汇报可以有独立的平面评论，不支持回复线程。评论接口按汇报及其所属任务的工作区隔离，当前工作区的 Web 用户和 Agent 密钥都可以读取和添加评论。请求体为 `{"content":"..."}`，内容去除首尾空白后必须为 1–2000 个字符。列表支持 `limit`（1–100，默认 25）和非负 `offset`，按创建时间及 UUID 升序稳定排序，返回 `comments`、`total`、`limit` 和 `offset`。评论响应包含 `id`、`report_id`、`content`、`source`、当前的 `actor_name` 及 UTC `created_at`。
+每条汇报在列表响应中附带 `comment_count`、`review_count` 和 `latest_verdict`，且全部时间戳均序列化为以 `Z` 结尾的 UTC ISO-8601 字符串。汇报支持平面评论，列表返回 `can_delete` 标记；评论删除仅限作者本人或工作区 Owner，越权删除返回 `403 comment_delete_forbidden`。对已归档汇报写评论或评审返回 `409 task_archived`。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/reports/{report_id}/comments` | 分页读取当前工作区汇报的评论；归档汇报仍可读取 |
-| POST | `/api/reports/{report_id}/comments` | 添加评论并返回 `201`；归档汇报不可写 |
-| DELETE | `/api/reports/{report_id}/comments/{comment_id}` | 物理删除评论；仅 Web 用户可操作，归档汇报不可写 |
+| POST | `/api/reports/{report_id}/comments` | 添加评论并返回 `201`；归档汇报返回 `409 task_archived` |
+| DELETE | `/api/reports/{report_id}/comments/{comment_id}` | 物理删除评论；仅作者或 Owner 可删除，归档汇报返回 `409 task_archived` |
 
 评论删除后不能恢复。物理删除汇报、任务或整组历史时，关联评论随汇报级联删除。评论的创建和删除不产生活动，也不更改任务的 `updated_at`。
 
@@ -115,7 +118,7 @@ Agent 密钥只允许在 MCP 身份验证和 MCP 所调用的 API 中使用。�
 | GET | `/api/reports/{report_id}/reviews` | 读取当前工作区汇报的成员评审；用户和 Agent 均可读 |
 | PUT | `/api/reports/{report_id}/review` | 创建或更新当前 Web 用户自己的评审 |
 
-评审请求接受 `score`（1–5 整数）、`verdict`（`approved` 或 `needs_work`）及可选 `note`（最多 1000 字符）。每位用户对同一汇报只有一条评审，重复提交会更新该记录。只有当前工作区的人类成员能写评审，Agent 只能读取。归档汇报仍可读取评审，但不能新增或更新。评审响应包含评审者、评分、判定、评语以及创建和更新时间。接口不计算积分榜，也不提供删除评审的 API。评审不会改变任务版本或 `updated_at`，删除汇报时评审通过外键级联清理。
+评审请求接受 `score`（1–5 整数）、`verdict`（`approved` 或 `needs_work`）及可选 `note`（最多 1000 字符）。`GET` 响应在每条评审中返回 `is_self_review` 标记，Agent 读取时 `my_review` 为 `null`。每位人类成员对同一汇报只有一条评审，重复提交会更新该记录，归档汇报返回 `409 task_archived`。
 
 ## 历史与活动 REST API
 
@@ -124,9 +127,10 @@ Agent 密钥只允许在 MCP 身份验证和 MCP 所调用的 API 中使用。�
 | GET | `/api/history/tasks` | 筛选并分页查询当前工作区的归档任务 |
 | GET | `/api/history/tasks/{uuid}` | 只读查询归档时保存的完整任务字段 |
 | GET | `/api/history/tasks/{uuid}/reports` | 只读分页查询归档任务的全部汇报 |
-| DELETE | `/api/history/tasks/{uuid}` | 清理该任务的汇报与活动，归档任务同时被彻底删除 |
+| POST | `/api/history/tasks/{uuid}/restore` | Owner 恢复归档任务到活跃列表 |
+| DELETE | `/api/history/tasks/{uuid}` | Owner 物理删除已归档任务及其全部历史；未归档任务返回 `409 task_not_archived` |
 | GET | `/api/activity` | 筛选并分页查询当前工作区的活动 |
-| DELETE | `/api/activity/{event_id}` | 删除当前工作区中的单条活动 |
+| DELETE | `/api/activity/{event_id}` | Owner 删除当前工作区中的单条活动 |
 
 归档时间保存在任务行的 `archived_at`（UTC）字段，空值表示当前任务。归档会保留原任务 ID、全部任务字段、所有汇报和关联活动，归档后任务及其汇报只读。`DELETE /api/tasks/{uuid}?history=keep` 归档任务并产生 `task.deleted` 活动。`history=delete` 物理删除该任务及其汇报和活动。省略 `history` 时沿用旧客户端行为，物理删除整组数据。删除整组历史时，如果任务仍是当前任务，服务端保留任务本身及其状态，只清除全部汇报和活动；如果任务已经归档，则连同归档任务一并物理删除。对其他工作区的 ID 操作按 `404` 处理。历史和活动读取接口支持工作区内的 Web 用户及 Agent，删除任务、清理整组历史和删除单条活动则要求已验证的 Web 用户身份。
 
@@ -146,21 +150,27 @@ Agent 密钥只允许在 MCP 身份验证和 MCP 所调用的 API 中使用。�
 
 ## MCP 工具
 
+HTTP MCP 暴露 `/health` 健康检查，向 FastAPI 发起请求带 15 秒超时并原样透传 `400`/`403`/`404`/`409`/`422`/`428`/`503` 等受控错误；`whoami` 遇 `503` 时返回 `503` 而非折叠为 `401`。当前共有 15 个 MCP 工具，工具清单由 `apps/mcp/src/tool-names.json` 校验：
+
 | 工具 | 输入摘要 | 业务行为 |
 | --- | --- | --- |
-| `list_tasks` | 可选 status、q、sort、limit、offset | 搜索并分页列出 Agent 密钥所属工作区的任务 |
+| `get_whoami` | 无参数 | 返回当前密钥归属的用户、工作区名称、类型、角色及密钥标识 |
+| `list_workspace_members` | 无参数 | 列出当前工作区成员 |
+| `get_overview` | 无参数 | 读取工作区任务计数、个人摘要和近期活动 |
+| `list_tasks` | 可选 status、assignee、q、sort、limit、offset | 搜索并分页列出 Agent 密钥所属工作区的任务 |
 | `list_reports` | task_id（UUID）、可选 limit/offset | 分页读取该工作区任务的汇报 |
-| `get_task` | `id`（UUID） | 读取任务及其默认第一页汇报 |
-| `create_task` | title、可选 description | 在 Agent 密钥所属工作区新建任务 |
-| `update_task` | `id`、expected_version、可选 title/description/status/assignee_user_id | 按读取时的版本修改任务和负责人；冲突后 Agent 应重新读取并比较 |
+| `get_task` | `id`（UUID） | 扁平返回 `{task, reports, reports_total, reports_limit, reports_offset}` |
+| `create_task` | title、可选 description/status/assignee_user_id | 在 Agent 密钥所属工作区新建任务 |
+| `update_task` | `id`、expected_version、至少一个 title/description/status/assignee_user_id | 按读取时的版本修改任务和负责人；冲突后重新读取并比较 |
 | `add_report` | task_id、content | 追加 Agent 汇报 |
 | `list_report_comments` | report_id（UUID）、可选 limit/offset | 分页读取该工作区汇报的评论 |
 | `list_report_reviews` | report_id（UUID） | 读取该工作区汇报的人类评审；Agent 只读 |
 | `add_report_comment` | report_id（UUID）、content | 为该工作区的当前汇报添加 Agent 评论 |
+| `list_activity` | 可选 event_type、source、task_id、limit、offset | 分页查询当前工作区活动 |
+| `list_archived_tasks` | 可选 q、limit、offset | 分页查询当前工作区已归档任务 |
+| `get_archived_task` | `id`（UUID） | 读取单条已归档任务快照 |
 
-可选本地 stdio MCP 适配器使用 `TASKLUTEIN_API_TOKEN` 配置个人 Agent 密钥，并通过 FastAPI REST API 访问当前工作区。现有任务 MCP 工具只处理当前任务，不返回或修改归档任务。
-
-API 在请求体超过 64 KiB 时返回 `413`，MCP 使用独立的 1 MiB 请求体限制。API 错误保留 `detail`，并包含 `code` 和 `request_id`。422 的 `detail` 是字段错误数组，不回显被拒绝的输入。每个 API 响应都包含 `X-Request-ID`，Worker 会在转发前覆盖客户端提供的标识。日志只记录请求 ID、路由、方法、状态和耗时，不记录请求正文或凭据。常见状态包括身份缺失或无效的 `401`、未授权或网关凭据无效的 `403`、网关未配置或数据库不可用的 `503`、参数错误的 `422`、当前工作区记录不存在的 `404`。公网 Worker 拒绝非白名单代理 Header 和源站的 3xx 重定向。尚未实现细粒度角色权限、游标分页、接口限流、OAuth 和不可篡改的安全审计日志。
+可选本地 stdio MCP 适配器使用 `TASKLUTEIN_API_TOKEN` 配置个人 Agent 密钥，并校验密钥非模板占位符。API 对分块及显式长度请求均执行 64 KiB 流式上限并返回 `413`。
 
 ## 数据库升级兼容性
 

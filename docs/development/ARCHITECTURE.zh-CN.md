@@ -32,7 +32,9 @@ Web 静态前端可公开访问。游客只看到不可操作的界面预览，�
 
 Web Access 应用的会话时长配置为 30 天，对应的 Allow Policy 继承应用时长。此配置不改变 Cloudflare Access 的全局会话时长。浏览器保留有效 Cookie 时，重新打开页面会复用会话。会话到期、主动退出或删除 Cookie 后，需要重新认证。
 
-FastAPI 以 Access issuer 与 subject 识别用户，并为首次访问的用户建立一个个人工作区。用户也可以创建团队工作区，Owner 可以邀请已注册账户，受邀者接受邀请后作为 Member 加入。工作区列表和每次资源访问都依据 `workspace_members` 记录校验成员身份。浏览器通过 `X-Tasklutein-Workspace-ID` 选择工作区，省略该 Header 时使用个人工作区。Worker 只透传这个选择 Header，同时移除客户端伪造的内部身份 Header。任务、汇报、Overview、活动、历史、评论、评审和 Agent 密钥都按当前工作区筛选，跨工作区资源一律按不存在处理。汇报来源、用户归属和 Agent 密钥归属由已验证身份写入，服务端不读取客户端提交的归属字段。同一 Access 身份的 email 发生变化时，新邮箱会同步到该用户记录。
+FastAPI 以 Access issuer 与 subject 识别用户，并为首次访问的用户建立一个个人工作区。用户也可以创建团队工作区，Owner 可以重命名团队、邀请已注册账户并撤回未处理的邀请，非 Owner 成员可随时退出团队。删除任务、恢复或清除归档以及删除活动记录仅限工作区 Owner；团队内 Agent 密钥仅对创建者本人与 Owner 可见可编辑可删；评论仅作者本人与 Owner 可删除。成员退出或被移除时，同一事务会清空其在未归档任务上的负责人并递增版本、保留已归档任务快照不动，并物理删除其团队 Agent 密钥。
+
+归档记录与全部汇报、评论、评审保留只读，对已归档任务写评论或评审返回 `409 task_archived`。`POST /api/history/tasks/{uuid}/restore` 可由 Owner 恢复归档任务；`DELETE /api/history/tasks/{uuid}` 仅限已归档任务，对活跃任务调用返回 `409 task_not_archived`。自 `0007_team_review_concurrency` 以来未新增数据库迁移。
 
 用户可以在当前工作区创建多个 Agent 密钥、编辑名称和到期时间，或者永久删除。每个密钥固定绑定一个工作区，每次认证都会检查创建者是否仍是该工作区成员。明文只在创建响应中返回一次，数据库保存 SHA-256 摘要以及用于显示的短前缀。密钥列表只返回 `tlu_` 前缀及其后的 3 个字符。删除密钥会物理移除密钥行及其摘要，历史汇报、评论和活动保留，但 `agent_token_id` 被置空。远程 MCP 主机要求 `Authorization: Bearer <Agent key>`，并通过 `/api/agent/whoami` 验证密钥。成员被移除后，该成员创建的团队密钥立即失效，其个人工作区密钥不受影响。MCP 不使用 Cloudflare Access 浏览器会话。
 
@@ -72,16 +74,16 @@ API 启动时不会自动执行迁移。
 
 ## MCP 传输与限制
 
-`apps/mcp/src/server.ts` 提供八个工具，包括分页读取任务、汇报和汇报评论。`index.ts` 提供本地 stdio 适配器，`http.ts` 提供远程 Streamable HTTP Server。远程 MCP 使用无状态 HTTP 模式，每个 POST 使用独立的传输并返回 JSON，不支持跨请求会话状态、服务端主动通知或事件恢复。HTTP Server 只接受 POST，请求体上限为 1 MiB。OAuth、动态客户端注册和公共 MCP Registry 发布均未实现。客户端必须支持自定义 `Authorization` 请求头。
+`apps/mcp/src/server.ts` 与 `tool-names.json` 定义并校验 15 个工具，包括任务、汇报、评论与评审读写，以及工作区信息、成员、概览、活动与归档只读查询。`index.ts` 提供本地 stdio 适配器，`http.ts` 提供带 `/health` 检查的远程 Streamable HTTP Server。远程 MCP 使用无状态 HTTP 模式，每个 POST 使用独立的传输并返回 JSON，请求体上限为 1 MiB。客户端必须支持自定义 `Authorization` 请求头。
 
 Worker 将 HTTP 请求和响应流转发到源站。远程 MCP host 与 Web host 分开部署，Web host 上的 `/mcp` 不会转发给 MCP Server。MCP 的 GET/SSE 等能力取决于 Server 的传输实现，当前的无状态服务不提供可恢复的长期 SSE 会话。
 
 ## 代码边界
 
-- `apps/web/`：React 界面和 Vite/Tailwind 构建。
-- `apps/edge/`：Cloudflare Worker、Access JWT 验证、host/path 路由、HTTP 网关与静态 Assets 绑定。
-- `apps/api/`：FastAPI 应用、PostgreSQL 模型、Alembic 迁移和 API 测试。
-- `apps/mcp/`：调用 FastAPI REST API 的 Node MCP stdio/HTTP 适配器。
+- `apps/web/`：React 界面、分模块的 `api/`/`hooks/`/`lib/`/`components/`/`pages/`、4 套 CSS 变量配色主题及 Vite/Tailwind 构建。
+- `apps/edge/`：Cloudflare Worker、Access JWT 验证、Host/配置校验、路径规范化与静态 Assets 绑定。
+- `apps/api/`：FastAPI 应用（拆分为 `errors.py`、`middleware.py`、`provisioning.py`、`queries.py` 与按领域划分的 `routers/`）、PostgreSQL 模型、Alembic 迁移与按领域拆分的测试套件。
+- `apps/mcp/`：调用 FastAPI REST API 的 Node MCP stdio/HTTP 适配器、`tool-names.json` 及 15 个工具实现。
 - `apps/api/migrations/0001_init.sql`：新建 PostgreSQL 数据卷时使用的基础 SQL 初始化脚本。
 - `deploy/`：Docker Compose、Caddy 和 Tunnel 配置。
 - `scripts/` 与 `tests/`：仓库级维护工具与跨服务集成测试。
