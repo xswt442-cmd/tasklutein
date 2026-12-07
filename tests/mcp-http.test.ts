@@ -8,6 +8,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHttpMcpServer } from "../apps/mcp/src/http";
+import expectedToolNames from "../apps/mcp/src/tool-names.json";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const apiDirectory = join(repositoryRoot, "apps", "api");
@@ -272,13 +273,78 @@ describe("Tasklutein HTTP MCP with a real local FastAPI process", () => {
     });
     expect(invalidKey.status).toBe(401);
 
+    const mcpBaseUrl = `http://127.0.0.1:${address.port}`;
+    const healthRes = await fetch(`${mcpBaseUrl}/health?probe=1`);
+    expect(healthRes.status).toBe(200);
+    expect(healthRes.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(healthRes.headers.get("cache-control")).toBe("no-store");
+    expect(healthRes.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(await healthRes.json()).toEqual({ status: "ok", service: "tasklutein-mcp" });
+
+    const nonV4Uuid = "00000000-0000-1000-8000-000000000001";
+    const queryMcp = await fetch(`${mcpBaseUrl}/mcp?foo=bar`, {
+      method: "POST",
+      headers: {
+        ...gatewayHeaders(),
+        Authorization: "Bearer " + ownerTeamKey.secret,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        "X-Request-ID": nonV4Uuid,
+      },
+      body: initializeBody,
+    });
+    expect(queryMcp.status).toBe(200);
+    expect(queryMcp.headers.get("x-request-id")).toBe(nonV4Uuid);
+
+    // /api/agent/whoami preflight returns 503/403 faithfully instead of turning 503 into 401.
+    let stubStatus = 503;
+    const stubWhoami = createServer((_req, res) => {
+      res.writeHead(stubStatus, { "content-type": "application/json" });
+      res.end(JSON.stringify({ detail: stubStatus === 403 ? "user_disabled" : "database_unavailable" }));
+    });
+    await new Promise<void>((resolveListen) => stubWhoami.listen(0, "127.0.0.1", resolveListen));
+    const stubAddr = stubWhoami.address();
+    const stubPort = typeof stubAddr === "object" && stubAddr ? stubAddr.port : 0;
+    const stubMcp = createHttpMcpServer({
+      apiBase: `http://127.0.0.1:${stubPort}`,
+      gatewayToken: gatewaySecret,
+    });
+    await new Promise<void>((resolveListen) => stubMcp.listen(0, "127.0.0.1", resolveListen));
+    const stubMcpAddr = stubMcp.address();
+    const stubMcpPort = typeof stubMcpAddr === "object" && stubMcpAddr ? stubMcpAddr.port : 0;
+    try {
+      const res503 = await fetch(`http://127.0.0.1:${stubMcpPort}/mcp`, {
+        method: "POST",
+        headers: { ...gatewayHeaders(), Authorization: "Bearer " + ownerTeamKey.secret, "Content-Type": "application/json" },
+        body: initializeBody,
+      });
+      expect(res503.status).toBe(503);
+      expect((await res503.json() as { code: string }).code).toBe("identity_service_unavailable");
+
+      stubStatus = 403;
+      const res403 = await fetch(`http://127.0.0.1:${stubMcpPort}/mcp`, {
+        method: "POST",
+        headers: { ...gatewayHeaders(), Authorization: "Bearer " + ownerTeamKey.secret, "Content-Type": "application/json" },
+        body: initializeBody,
+      });
+      expect(res403.status).toBe(403);
+    } finally {
+      await Promise.all([
+        new Promise<void>((resolveClose) => stubMcp.close(() => resolveClose())),
+        new Promise<void>((resolveClose) => stubWhoami.close(() => resolveClose())),
+      ]);
+    }
+
     const client = await connectMcp(mcpUrl, ownerTeamKey.secret);
     try {
       const tools = (await client.listTools()).tools;
-      expect(tools.map((tool) => tool.name).sort()).toEqual([
-        "add_report", "add_report_comment", "create_task", "get_task", "list_report_comments",
-        "list_report_reviews", "list_reports", "list_tasks", "update_task",
-      ]);
+      expect(tools.map((tool) => tool.name).sort()).toEqual(expectedToolNames);
+      for (const tool of tools) {
+        expect(tool.annotations).toBeDefined();
+        expect(typeof tool.annotations?.readOnlyHint).toBe("boolean");
+        expect(typeof tool.annotations?.destructiveHint).toBe("boolean");
+        expect(typeof tool.annotations?.idempotentHint).toBe("boolean");
+      }
       const updateTaskSchema = tools.find((tool) => tool.name === "update_task")?.inputSchema as {
         properties?: Record<string, unknown>;
       };
@@ -286,20 +352,43 @@ describe("Tasklutein HTTP MCP with a real local FastAPI process", () => {
       expect(updateTaskSchema.properties?.assignee_user_id).toBeDefined();
       expect(updateTaskSchema.properties?.workspace_id).toBeUndefined();
 
-      const created = await client.callTool({
-        name: "create_task", arguments: { title: "MCP integration check", description: "Created through real FastAPI." },
+      const emptyUpdate = await client.callTool({
+        name: "update_task",
+        arguments: { id: randomUUID(), expected_version: 1 },
       });
-      const createdValue = JSON.parse(firstTextContent(created)) as { task?: { id?: string } };
+      expect(emptyUpdate.isError).toBe(true);
+
+      const created = await client.callTool({
+        name: "create_task",
+        arguments: {
+          title: "MCP integration check",
+          description: "Created through real FastAPI.",
+          status: "todo",
+          assignee_user_id: teammateUserId,
+        },
+      });
+      const createdValue = JSON.parse(firstTextContent(created)) as {
+        task?: { id?: string; assignee_user_id?: string };
+      };
       const taskId = createdValue.task?.id;
       expect(taskId).toMatch(/^[0-9a-f-]{36}$/i);
+      expect(createdValue.task?.assignee_user_id).toBe(teammateUserId);
       if (!taskId) throw new Error("create_task returned no task id");
 
       const initialTask = await client.callTool({ name: "get_task", arguments: { id: taskId } });
       const initialTaskValue = JSON.parse(firstTextContent(initialTask)) as {
-        task?: { task?: { version?: number } };
+        task?: { version?: number };
+        reports?: unknown[];
+        reports_total?: number;
+        reports_limit?: number;
+        reports_offset?: number;
       };
-      const expectedVersion = initialTaskValue.task?.task?.version;
+      const expectedVersion = initialTaskValue.task?.version;
       expect(expectedVersion).toBe(1);
+      expect(initialTaskValue.reports).toEqual([]);
+      expect(initialTaskValue.reports_total).toBe(0);
+      expect(initialTaskValue.reports_limit).toBe(100);
+      expect(initialTaskValue.reports_offset).toBe(0);
       if (expectedVersion === undefined) throw new Error("get_task did not return a task version");
       const missingVersion = await client.callTool({
         name: "update_task", arguments: { id: taskId, status: "in_progress" },
@@ -339,6 +428,8 @@ describe("Tasklutein HTTP MCP with a real local FastAPI process", () => {
       });
       expect(nonMemberAssignment.isError).toBe(true);
       expect(firstTextContent(nonMemberAssignment)).toContain("404");
+      expect(firstTextContent(nonMemberAssignment)).toContain("workspace_member_not_found");
+      expect(firstTextContent(nonMemberAssignment)).toContain("request_id");
 
       const report = await client.callTool({
         name: "add_report", arguments: { task_id: taskId, content: "Verified through real FastAPI." },
@@ -398,18 +489,84 @@ describe("Tasklutein HTTP MCP with a real local FastAPI process", () => {
 
       const detail = await client.callTool({ name: "get_task", arguments: { id: taskId } });
       const detailValue = JSON.parse(firstTextContent(detail)) as {
-        task?: { task?: { id?: string; version?: number } };
-        reports?: { reports?: Array<{ content?: string }> };
+        task?: { id?: string; version?: number };
+        reports?: Array<{ content?: string }>;
+        reports_total?: number;
       };
-      expect(detailValue.task?.task?.id).toBe(taskId);
-      expect(detailValue.task?.task?.version).toBe(3);
-      expect(detailValue.reports?.reports).toEqual(
+      expect(detailValue.task?.id).toBe(taskId);
+      expect(detailValue.task?.version).toBe(3);
+      expect(detailValue.reports_total).toBe(1);
+      expect(detailValue.reports).toEqual(
         expect.arrayContaining([expect.objectContaining({ content: "Verified through real FastAPI." })]),
       );
 
       const tasks = await client.callTool({ name: "list_tasks", arguments: { q: "MCP integration check", limit: 10, offset: 0 } });
       expect(JSON.parse(firstTextContent(tasks))).toMatchObject({
         tasks: expect.arrayContaining([expect.objectContaining({ id: taskId, version: 3 })]),
+      });
+
+      const unassignedTasks = await client.callTool({ name: "list_tasks", arguments: { assignee: "unassigned" } });
+      const unassignedParsed = JSON.parse(firstTextContent(unassignedTasks)) as { limit: number; tasks: Array<{ id: string }> };
+      expect(unassignedParsed.limit).toBe(50);
+      expect(unassignedParsed.tasks).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: taskId })]),
+      );
+
+      const whoamiRes = await client.callTool({ name: "get_whoami", arguments: {} });
+      expect(JSON.parse(firstTextContent(whoamiRes))).toMatchObject({
+        workspace_id: teamId,
+        workspace_name: "MCP team integration",
+        workspace_kind: "team",
+        workspace_role: "owner",
+      });
+
+      const membersRes = await client.callTool({ name: "list_workspace_members", arguments: {} });
+      expect(JSON.parse(firstTextContent(membersRes)).members).toHaveLength(2);
+
+      const overviewRes = await client.callTool({ name: "get_overview", arguments: {} });
+      expect(JSON.parse(firstTextContent(overviewRes))).toMatchObject({
+        total: 1,
+        by_status: { todo: 0, in_progress: 1, done: 0 },
+      });
+
+      const activityRes = await client.callTool({ name: "list_activity", arguments: { task_id: taskId, limit: 10 } });
+      expect(JSON.parse(firstTextContent(activityRes)).total).toBeGreaterThanOrEqual(2);
+
+      // Archive a separate task and verify list_archived_tasks + get_archived_task.
+      const toArchive = await client.callTool({
+        name: "create_task",
+        arguments: { title: "Archived via API" },
+      });
+      const archivedTaskId = (JSON.parse(firstTextContent(toArchive)) as { task: { id: string } }).task.id;
+      await client.callTool({
+        name: "add_report",
+        arguments: { task_id: archivedTaskId, content: "Report before archive" },
+      });
+      const archiveResp = await callApi(apiBase, `/api/tasks/${archivedTaskId}?history=keep`, {
+        method: "DELETE",
+        headers: userHeadersFor(accessSubject, accessEmail, teamId),
+      });
+      expect(archiveResp.status).toBe(204);
+
+      const archivedList = await client.callTool({
+        name: "list_archived_tasks",
+        arguments: { q: "Archived via API" },
+      });
+      expect(JSON.parse(firstTextContent(archivedList))).toMatchObject({
+        total: 1,
+        tasks: [expect.objectContaining({ id: archivedTaskId })],
+      });
+
+      const archivedDetail = await client.callTool({
+        name: "get_archived_task",
+        arguments: { id: archivedTaskId },
+      });
+      expect(JSON.parse(firstTextContent(archivedDetail))).toMatchObject({
+        task: { id: archivedTaskId, title: "Archived via API" },
+        reports: [expect.objectContaining({ content: "Report before archive" })],
+        reports_total: 1,
+        reports_limit: 100,
+        reports_offset: 0,
       });
 
       const reports = await client.callTool({ name: "list_reports", arguments: { task_id: taskId, limit: 10, offset: 0 } });

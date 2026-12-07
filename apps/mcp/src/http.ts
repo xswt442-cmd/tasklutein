@@ -1,5 +1,5 @@
 /**
- * Remote MCP Streamable HTTP service, hosted ONLY inside Tencent Docker.
+ * Remote MCP Streamable HTTP service, hosted ONLY inside Docker.
  * Stateless transport: no sticky sessions, no server-initiated notifications.
  * Each POST uses an independent MCP transport to avoid concurrent-request
  * state and to allow horizontal scaling later.
@@ -7,7 +7,8 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { createTaskluteinMcpServer, type McpApiConfig } from "./server";
+import { DEFAULT_API_TIMEOUT_MS, type McpApiConfig } from "./api-client";
+import { createTaskluteinMcpServer } from "./server";
 
 export type HttpMcpConfig = Omit<McpApiConfig, "agentToken"> & {
   gatewayToken: string;
@@ -21,14 +22,28 @@ function sameSecret(provided: string | undefined, expected: string): boolean {
   return timingSafeEqual(left, right);
 }
 
-function error(res: ServerResponse, status: number, detail: string, requestId: string) {
+function sendJson(res: ServerResponse, status: number, body: unknown, requestId: string) {
   res.writeHead(status, {
     "content-type": "application/json",
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
     "x-request-id": requestId,
   });
-  res.end(JSON.stringify({ detail, code: detail, request_id: requestId }));
+  res.end(JSON.stringify(body));
+}
+
+function error(res: ServerResponse, status: number, detail: string, requestId: string) {
+  sendJson(res, status, { detail, code: detail, request_id: requestId }, requestId);
+}
+
+function redactErrorMessage(err: unknown): string {
+  const name = err instanceof Error ? err.name : "Error";
+  const raw = err instanceof Error ? err.message : String(err);
+  const redacted = raw
+    .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/tlu_[A-Za-z0-9_-]+/g, "[redacted-agent-key]")
+    .slice(0, 200);
+  return `${name}: ${redacted}`;
 }
 
 export function createHttpMcpServer(config: HttpMcpConfig): Server {
@@ -41,15 +56,17 @@ export function createHttpMcpServer(config: HttpMcpConfig): Server {
     let requestId: string = randomUUID();
     if (
       typeof suppliedRequestId === "string" &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(suppliedRequestId)
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(suppliedRequestId)
     ) {
       requestId = suppliedRequestId.toLowerCase();
     }
-    if (req.url === "/health" && req.method === "GET") {
-      error(res, 200, "ok", requestId);
+
+    const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+    if (pathname === "/health" && req.method === "GET") {
+      sendJson(res, 200, { status: "ok", service: "tasklutein-mcp" }, requestId);
       return;
     }
-    if (req.url !== "/mcp" && req.url !== "/mcp/") {
+    if (pathname !== "/mcp" && pathname !== "/mcp/") {
       error(res, 404, "not_found", requestId);
       return;
     }
@@ -94,14 +111,35 @@ export function createHttpMcpServer(config: HttpMcpConfig): Server {
           "X-Request-ID": requestId,
         },
         redirect: "manual",
+        signal: AbortSignal.timeout(config.timeoutMs ?? DEFAULT_API_TIMEOUT_MS),
       });
     } catch {
       error(res, 502, "identity_service_unavailable", requestId);
       return;
     }
     if (!identity.ok) {
-      res.setHeader("WWW-Authenticate", "Bearer");
-      error(res, 401, "unauthorized", requestId);
+      let detail = "";
+      if (identity.status === 403) {
+        try {
+          const body = (await identity.json()) as { code?: unknown; detail?: unknown };
+          if (typeof body.code === "string") detail = body.code;
+          else if (typeof body.detail === "string") detail = body.detail;
+        } catch {
+          detail = "forbidden";
+        }
+      } else {
+        await identity.body?.cancel();
+      }
+      if (identity.status === 401) {
+        res.setHeader("WWW-Authenticate", "Bearer");
+        error(res, 401, "unauthorized", requestId);
+      } else if (identity.status === 403) {
+        error(res, 403, detail || "forbidden", requestId);
+      } else if (identity.status === 503) {
+        error(res, 503, "identity_service_unavailable", requestId);
+      } else {
+        error(res, 502, "identity_service_unavailable", requestId);
+      }
       return;
     }
     await identity.body?.cancel();
@@ -117,6 +155,7 @@ export function createHttpMcpServer(config: HttpMcpConfig): Server {
       gatewayToken: config.gatewayToken,
       agentToken,
       requestId,
+      timeoutMs: config.timeoutMs,
     });
     res.setHeader("X-Request-ID", requestId);
     res.on("close", () => {
@@ -127,7 +166,7 @@ export function createHttpMcpServer(config: HttpMcpConfig): Server {
       await server.connect(transport);
       await transport.handleRequest(req, res);
     } catch (err) {
-      console.error("MCP request failed request_id=" + requestId);
+      console.error(`MCP request failed request_id=${requestId} error=${redactErrorMessage(err)}`);
       if (!res.headersSent) error(res, 500, "internal_error", requestId);
       else res.end();
     }

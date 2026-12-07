@@ -1,0 +1,17 @@
+[
+  "add_report",
+  "add_report_comment",
+  "create_task",
+  "get_archived_task",
+  "get_overview",
+  "get_task",
+  "get_whoami",
+  "list_activity",
+  "list_archived_tasks",
+  "list_report_comments",
+  "list_report_reviews",
+  "list_reports",
+  "list_tasks",
+  "list_workspace_members",
+  "update_task"
+]
