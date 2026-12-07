@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+const expectedTools = JSON.parse(
+  readFileSync(new URL("../apps/mcp/src/tool-names.json", import.meta.url), "utf8"),
+);
 
 const previewWebUrl = new URL(process.env.TASKLUTEIN_PREVIEW_URL ?? "https://dev.preview.tasklutein.xswt.fyi");
 const previewMcpUrlValue = process.env.TASKLUTEIN_PREVIEW_MCP_URL;
@@ -24,6 +29,7 @@ if ([previewWebUrl, previewMcpUrl].some((url) => url.protocol !== "https:" || ur
 
 let stage = "initialize";
 let taskId;
+let mcpCreatedTaskId;
 let agentKey = suppliedAgentKey;
 let temporaryAgentTokenName;
 let temporaryAgentTokenId;
@@ -122,16 +128,40 @@ try {
   client = new Client({ name: "tasklutein-preview-e2e", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL("/mcp", previewMcpUrl), {
     requestInit: { headers: { Authorization: "Bearer " + agentKey, "User-Agent": userAgent } },
+    fetch: (input, init) =>
+      fetch(input, {
+        ...init,
+        signal: init?.signal ?? AbortSignal.timeout(20_000),
+      }),
   });
   await client.connect(transport);
 
   stage = "list MCP tools";
   const toolNames = (await client.listTools()).tools.map((tool) => tool.name);
-  for (const required of [
-    "add_report", "add_report_comment", "create_task", "get_task", "list_report_comments",
-    "list_report_reviews", "list_reports", "list_tasks", "update_task",
-  ]) {
-    if (!toolNames.includes(required)) throw new Error("required tool missing");
+  for (const required of expectedTools) {
+    if (!toolNames.includes(required)) throw new Error("required tool missing: " + required);
+  }
+
+  stage = "call create_task and get_task through MCP";
+  const mcpCreate = await client.callTool({
+    name: "create_task",
+    arguments: { title: "[smoke-test] MCP created " + marker, status: "todo" },
+  });
+  const mcpCreateText = mcpCreate.content.find((item) => item.type === "text")?.text;
+  mcpCreatedTaskId = mcpCreateText ? JSON.parse(mcpCreateText).task?.id : undefined;
+  if (mcpCreate.isError || !mcpCreatedTaskId) {
+    throw new Error("MCP create_task failed");
+  }
+  const mcpGet = await client.callTool({ name: "get_task", arguments: { id: mcpCreatedTaskId } });
+  const mcpGetText = mcpGet.content.find((item) => item.type === "text")?.text;
+  const mcpGetValue = mcpGetText ? JSON.parse(mcpGetText) : undefined;
+  if (
+    mcpGet.isError ||
+    mcpGetValue?.task?.id !== mcpCreatedTaskId ||
+    !Array.isArray(mcpGetValue?.reports) ||
+    typeof mcpGetValue?.reports_total !== "number"
+  ) {
+    throw new Error("MCP flattened get_task mismatch");
   }
 
   stage = "call list_tasks";
@@ -218,10 +248,14 @@ try {
     try {
       if (!taskId) {
         stage = "find task after ambiguous create response";
-        const tasks = (await webApiRequest("GET", "/api/tasks", undefined, 200)).tasks;
+        const tasks = (await webApiRequest("GET", `/api/tasks?q=${encodeURIComponent(marker)}`, undefined, 200)).tasks;
         const matches = tasks.filter((task) => task.title === title);
         if (matches.length > 1) throw new Error("ambiguous smoke task match");
         taskId = matches[0]?.id;
+      }
+      if (mcpCreatedTaskId) {
+        stage = "cleanup MCP-created Preview task";
+        await webApiRequest("DELETE", "/api/tasks/" + mcpCreatedTaskId, undefined, 204);
       }
       if (taskId) {
         stage = "cleanup tagged Preview task";

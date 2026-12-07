@@ -211,9 +211,11 @@ fi
 # header, so a bare loopback probe gets a 403 even when the container is healthy.
 # Present the same secret the Worker injects; only skip it when the stack itself
 # has no EDGE_GATEWAY_TOKEN configured (local development).
-gateway_token="$(sed -n 's/^EDGE_GATEWAY_TOKEN=//p' "$env_file" | tail -n1)"
+gateway_token="$(sed -n 's/^EDGE_GATEWAY_TOKEN=//p' "$env_file" | tail -n1 | tr -d '\r')"
 gateway_token="${gateway_token%\"}"
 gateway_token="${gateway_token#\"}"
+gateway_token="${gateway_token%\'}"
+gateway_token="${gateway_token#\'}"
 probe=(-fsS --max-time 3)
 if [[ -n $gateway_token ]]; then
   probe+=(-H "X-Tasklutein-Gateway: $gateway_token")
@@ -246,6 +248,21 @@ with engine.connect() as connection:
 PY
 then
   echo "PostgreSQL is not reachable from the api container" >&2
+  exit 8
+fi
+
+mcp_healthy=0
+mcp_delay=$((SECONDS + 60))
+while (( SECONDS < mcp_delay )); do
+  if "${compose[@]}" exec -T mcp node -e 'fetch("http://127.0.0.1:3000/health",{signal:AbortSignal.timeout(3000)}).then(r=>r.json()).then(d=>{if(d.status!=="ok")process.exit(1)}).catch(()=>process.exit(1))' >/dev/null 2>&1; then
+    mcp_healthy=1
+    break
+  fi
+  sleep 2
+done
+if [[ $mcp_healthy -eq 0 ]]; then
+  echo "mcp did not answer http://127.0.0.1:3000/health within 60s" >&2
+  "${compose[@]}" ps >&2
   exit 8
 fi
 

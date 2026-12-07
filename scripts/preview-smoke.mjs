@@ -17,7 +17,15 @@ const checks = [
     url: previewWebUrl,
     method: "GET",
     expectedStatuses: [200],
-    expectedBody: () => true,
+    expectedText: (text, response) => {
+      const contentType = response.headers.get("content-type") ?? "";
+      return (
+        contentType.includes("text/html") &&
+        !text.includes("cdn-cgi/access/login") &&
+        (text.includes('<div id="root"') || text.includes("Tasklutein"))
+      );
+    },
+    headers: { Accept: "text/html,application/xhtml+xml" },
   },
   {
     name: "Public Preview API health",
@@ -25,6 +33,7 @@ const checks = [
     method: "GET",
     expectedStatuses: [200],
     expectedBody: (body) => body?.status === "ok",
+    headers: { Origin: previewWebUrl.origin },
   },
   {
     name: "Preview Web host blocks unauthenticated API access",
@@ -32,6 +41,7 @@ const checks = [
     method: "GET",
     expectedStatuses: [302, 401, 403],
     expectedBody: () => true,
+    headers: { Origin: previewWebUrl.origin },
   },
 ];
 
@@ -42,7 +52,7 @@ if (accessCookie) checks.push(
     method: "GET",
     expectedStatuses: [200],
     expectedBody: (body) => body?.status === "ok",
-    headers: { Cookie: accessCookie },
+    headers: { Cookie: accessCookie, Origin: previewWebUrl.origin },
   },
   {
     name: "Preview Web host rejects MCP paths",
@@ -50,7 +60,7 @@ if (accessCookie) checks.push(
     method: "GET",
     expectedStatuses: [404],
     expectedBody: (body) => body?.code === "path_not_allowed",
-    headers: { Cookie: accessCookie },
+    headers: { Cookie: accessCookie, Origin: previewWebUrl.origin },
   },
 );
 
@@ -98,15 +108,20 @@ for (const check of checks) {
     const response = await fetch(check.url, {
       method: check.method,
       redirect: "manual",
-      headers: { Accept: "application/json", Origin: previewWebUrl.origin, ...check.headers },
+      headers: { Accept: "application/json", ...check.headers },
+      signal: AbortSignal.timeout(15_000),
     });
+    const rawText = await response.text();
     let body;
     try {
-      body = await response.json();
+      body = JSON.parse(rawText);
     } catch {
       body = undefined;
     }
-    const ok = check.expectedStatuses.includes(response.status) && check.expectedBody(body);
+    const bodyOk = check.expectedText
+      ? check.expectedText(rawText, response)
+      : check.expectedBody(body);
+    const ok = check.expectedStatuses.includes(response.status) && bodyOk;
     console.log(`${ok ? "PASS" : "FAIL"} ${check.name}: HTTP ${response.status}`);
     if (!ok) failed = true;
   } catch (error) {
