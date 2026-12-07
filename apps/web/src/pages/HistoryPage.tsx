@@ -16,13 +16,14 @@ import type {
 import { ApiFeedback } from "../components/ApiFeedback";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Pagination } from "../components/Pagination";
+import { SourceBadge } from "../components/SourceBadge";
+import { StatusBadge } from "../components/StatusBadge";
 import { useUrlPagination } from "../hooks/usePagination";
 import {
   eventLabels,
   formatActivitySummary,
   formatActorName,
   formatDateTime,
-  statusLabels,
 } from "../lib/format";
 import { useWorkspace } from "../workspace";
 
@@ -151,9 +152,10 @@ export function HistoryPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="eyebrow">工作区</p>
         <h2 className="page-title">历史</h2>
-        <p className="mt-2 text-sm text-[#56655a]">查看只读归档任务和可管理的活动记录。</p>
+        <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
+          查看只读归档任务和可管理的活动记录。
+        </p>
       </div>
 
       <div role="group" aria-label="历史类型" className="flex flex-wrap gap-2">
@@ -180,11 +182,8 @@ export function HistoryPage() {
       {view === "archive" && (
         <section aria-label="归档任务" className="card min-w-0">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="eyebrow">只读快照</p>
-              <h3 className="mt-1 text-lg font-semibold">归档任务</h3>
-            </div>
-            <span className="text-sm text-[#68766c]">
+            <h3 className="text-lg font-semibold">归档任务</h3>
+            <span className="num-tabular text-sm text-[var(--text-muted)]">
               {archiveData ? `共 ${archiveData.total} 项` : "正在读取…"}
             </span>
           </div>
@@ -209,38 +208,41 @@ export function HistoryPage() {
             <ApiFeedback error={archivesQuery.error} onRetry={() => void archivesQuery.refetch()} />
           )}
           {archivesQuery.isPending && (
-            <p role="status" className="py-12 text-center text-sm text-[#69776d]">
+            <p role="status" className="py-12 text-center text-sm text-[var(--text-muted)]">
               正在加载归档任务…
             </p>
           )}
           {archiveData && archiveData.tasks.length === 0 && (
-            <p className="py-12 text-center text-sm text-[#69776d]">
-              {q ? "没有符合条件的归档任务。" : "还没有归档任务。"}
-            </p>
+            <div className="flex flex-col items-center gap-2 py-12 text-center">
+              <span className="metric-icon">
+                <Archive size={18} aria-hidden="true" />
+              </span>
+              <p className="text-sm text-[var(--text-muted)]">
+                {q ? "没有符合条件的归档任务。" : "还没有归档任务。"}
+              </p>
+            </div>
           )}
           {archiveData && archiveData.tasks.length > 0 && (
-            <div className="divide-y divide-[#edf1ea]">
+            <div className="divide-y divide-[var(--border-subtle)]">
               {archiveData.tasks.map((task: ArchivedTask) => (
                 <Link
                   key={task.id}
                   to={`/history/tasks/${task.id}`}
-                  className="flex min-h-16 items-center gap-3 py-3 first:pt-1"
+                  className="task-list-row"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block break-words text-sm font-semibold text-[#203e30]">
+                    <span className="block break-words text-sm font-semibold text-[var(--text-primary)]">
                       {task.title}
                     </span>
-                    <span className="mt-1 block truncate text-xs text-[#69776d]">
+                    <span className="mt-1 block truncate text-xs text-[var(--text-muted)]">
                       {task.description || "暂无说明"}
                     </span>
                   </span>
-                  <span className="shrink-0 rounded-full bg-[#f2f6ef] px-2.5 py-1 text-xs text-[#4e6c56]">
-                    {statusLabels[task.status]}
-                  </span>
-                  <time className="hidden shrink-0 text-xs text-[#718076] sm:block">
+                  <StatusBadge status={task.status} />
+                  <time className="num-tabular hidden shrink-0 text-xs text-[var(--text-muted)] sm:block">
                     归档于 {formatDateTime(task.archived_at)}
                   </time>
-                  <ArrowRight className="shrink-0 text-[#789180]" size={16} />
+                  <ArrowRight className="shrink-0 text-[var(--text-muted)]" size={16} />
                 </Link>
               ))}
             </div>
@@ -260,16 +262,13 @@ export function HistoryPage() {
       {view === "activity" && (
         <section aria-label="活动记录" className="card min-w-0">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="eyebrow">工作区记录</p>
-              <h3 className="mt-1 text-lg font-semibold">活动记录</h3>
-            </div>
-            <span className="text-sm text-[#68766c]">
+            <h3 className="text-lg font-semibold">活动记录</h3>
+            <span className="num-tabular text-sm text-[var(--text-muted)]">
               {activityData ? `共 ${activityData.total} 条` : "正在读取…"}
             </span>
           </div>
           <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="text-xs font-medium text-[#56655a]">
+            <label className="text-xs font-medium text-[var(--text-secondary)]">
               活动类型
               <select
                 aria-label="按活动类型筛选"
@@ -292,7 +291,7 @@ export function HistoryPage() {
                 )}
               </select>
             </label>
-            <label className="text-xs font-medium text-[#56655a]">
+            <label className="text-xs font-medium text-[var(--text-secondary)]">
               来源
               <select
                 aria-label="按来源筛选"
@@ -308,7 +307,7 @@ export function HistoryPage() {
               </select>
             </label>
             <form onSubmit={submitTaskFilter} className="sm:col-span-2">
-              <label className="block text-xs font-medium text-[#56655a]" htmlFor="activity-task-id">
+              <label className="block text-xs font-medium text-[var(--text-secondary)]" htmlFor="activity-task-id">
                 任务 ID
               </label>
               <div className="mt-1.5 flex min-w-0 gap-2">
@@ -334,31 +333,37 @@ export function HistoryPage() {
             <ApiFeedback error={activityQuery.error} onRetry={() => void activityQuery.refetch()} />
           )}
           {activityQuery.isPending && (
-            <p role="status" className="py-12 text-center text-sm text-[#69776d]">
+            <p role="status" className="py-12 text-center text-sm text-[var(--text-muted)]">
               正在加载活动记录…
             </p>
           )}
           {activityData && activityData.activities.length === 0 && (
-            <p className="py-12 text-center text-sm text-[#69776d]">没有符合条件的活动记录。</p>
+            <div className="flex flex-col items-center gap-2 py-12 text-center">
+              <span className="metric-icon">
+                <Clock3 size={18} aria-hidden="true" />
+              </span>
+              <p className="text-sm text-[var(--text-muted)]">没有符合条件的活动记录。</p>
+            </div>
           )}
           {activityData && activityData.activities.length > 0 && (
-            <div className="divide-y divide-[#edf1ea]">
+            <div className="divide-y divide-[var(--border-subtle)]">
               {activityData.activities.map((activity) => (
                 <article key={activity.id} className="min-w-0 py-4 first:pt-1">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-[#e9f3e6] px-2.5 py-1 text-xs font-semibold text-[#24523a]">
+                        <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-ink)]">
                           {eventLabels[activity.event_type]}
                         </span>
-                        <span className="text-xs text-[#66746a]">
+                        <span className="text-xs text-[var(--text-secondary)]">
                           {formatActorName(activity.actor_name, activity.actor_type)}
                         </span>
-                        <time className="text-xs text-[#718076]">
+                        <SourceBadge source={activity.actor_type} />
+                        <time className="num-tabular text-xs text-[var(--text-muted)]">
                           {formatDateTime(activity.occurred_at)}
                         </time>
                       </div>
-                      <p className="mt-2 break-words text-sm font-semibold text-[#203e30]">
+                      <p className="mt-2 break-words text-sm font-semibold text-[var(--text-primary)]">
                         <Link
                           to={
                             activity.event_type === "task.deleted"
@@ -370,16 +375,16 @@ export function HistoryPage() {
                           {activity.task_title}
                         </Link>
                       </p>
-                      <p className="mt-1 break-words text-xs leading-5 text-[#66746a]">
+                      <p className="prose-width mt-1 break-words text-xs leading-5 text-[var(--text-secondary)]">
                         {formatActivitySummary(activity)}
                       </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-2">
-                        <span className="break-all font-mono text-[11px] text-[#89958c]">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <span className="break-all font-mono text-[11px] text-[var(--text-muted)]">
                           任务 ID：{activity.task_id}
                         </span>
                         <button
                           type="button"
-                          className="text-[11px] text-[#39724e] underline"
+                          className="compact-btn underline"
                           onClick={() => {
                             setTaskDraft(activity.task_id);
                             updateParams({ task_id: activity.task_id, activity_offset: null });
@@ -390,14 +395,14 @@ export function HistoryPage() {
                       </div>
                     </div>
                     {isOwner && (
-                      <div className="flex flex-wrap gap-2 sm:justify-end">
+                      <div className="flex shrink-0 items-center sm:justify-end">
                         <button
                           type="button"
-                          className="secondary-btn"
+                          className="quiet-danger-btn"
                           disabled={deleteActivity.isPending}
                           onClick={() => setPendingDeleteActivity(activity)}
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={13} aria-hidden="true" />
                           删除此活动
                         </button>
                       </div>

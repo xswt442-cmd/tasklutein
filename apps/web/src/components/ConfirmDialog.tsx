@@ -39,7 +39,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="dialog-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
       role="presentation"
       onClick={() => {
         if (!loading) onCancel();
@@ -49,14 +49,14 @@ export function ConfirmDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
-        className="w-full max-w-md rounded-2xl border border-[#e1e9dd] bg-white p-5 shadow-xl"
+        className="dialog-panel w-full max-w-md p-5"
         onClick={(event) => event.stopPropagation()}
       >
-        <h3 id="confirm-dialog-title" className="text-base font-semibold text-[#18382a]">
+        <h3 id="confirm-dialog-title" className="text-base font-semibold text-[var(--text-primary)]">
           {title}
         </h3>
         {description && (
-          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#56655a]">
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[var(--text-secondary)]">
             {description}
           </p>
         )}

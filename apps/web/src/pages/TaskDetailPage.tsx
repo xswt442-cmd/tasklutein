@@ -14,8 +14,9 @@ import type { ReportPage, Session, Task, TaskStatus, WorkspaceMember } from "../
 import { ApiFeedback } from "../components/ApiFeedback";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Pagination } from "../components/Pagination";
-import { ReportComments } from "../components/ReportComments";
-import { ReportReviews } from "../components/ReportReviews";
+import { ReportInteractions } from "../components/ReportInteractions";
+import { SourceBadge } from "../components/SourceBadge";
+import { StatusBadge } from "../components/StatusBadge";
 import { useUrlPagination } from "../hooks/usePagination";
 import { formatActorName, formatDateTime, statusLabels, verdictLabels } from "../lib/format";
 import { useWorkspace } from "../workspace";
@@ -180,7 +181,7 @@ export function TaskDetailPage() {
   }
 
   if (taskQuery.isPending) {
-    return <p className="py-16 text-center text-sm text-[#69776d]">正在加载任务…</p>;
+    return <p className="py-16 text-center text-sm text-[var(--text-muted)]">正在加载任务…</p>;
   }
   if (taskQuery.isError) {
     return (
@@ -212,13 +213,15 @@ export function TaskDetailPage() {
       <section className="card">
         <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
           <div className="min-w-0 flex-1">
-            <p className="eyebrow">任务详情</p>
-            {editing ? (
-              <h2 className="page-title mt-1">编辑任务</h2>
-            ) : (
-              <h2 className="page-title mt-1 break-words">{task.title}</h2>
-            )}
-            <p className="mt-2 flex flex-wrap gap-x-1 text-xs text-[#68766c]">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {editing ? (
+                <h2 className="page-title">编辑任务</h2>
+              ) : (
+                <h2 className="page-title break-words">{task.title}</h2>
+              )}
+              {!editing && <StatusBadge status={task.status} />}
+            </div>
+            <p className="num-tabular mt-2 flex flex-wrap gap-x-1.5 text-xs text-[var(--text-muted)]">
               <span>
                 创建于 <time className="whitespace-nowrap">{formatDateTime(task.created_at)}</time>
               </span>
@@ -229,7 +232,7 @@ export function TaskDetailPage() {
               {savedTaskNotice && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span role="status" className="font-medium text-[#26704b]">
+                  <span role="status" className="font-medium text-[var(--success-text)]">
                     已保存
                   </span>
                 </>
@@ -262,10 +265,10 @@ export function TaskDetailPage() {
         {!editing && isOwner && showDeleteOptions && (
           <div
             id="task-delete-options"
-            className="mt-5 rounded-xl border border-[#e6ece3] bg-[#f8faf5] p-4"
+            className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4"
           >
             <h3 className="text-sm font-semibold">选择删除方式</h3>
-            <p className="mt-1 text-xs leading-5 text-[#66746a]">
+            <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">
               归档后任务从当前列表移除，任务字段、报告和活动会保留在历史页面。
             </p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -339,54 +342,56 @@ export function TaskDetailPage() {
             </div>
           </form>
         ) : (
-          <div className="mt-6 grid gap-5 md:grid-cols-[1fr_220px]">
+          <div className="mt-6 grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_240px]">
             <div>
-              <h3 className="eyebrow">任务说明</h3>
-              <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-[#46574c]">
+              <h3 className="text-xs font-semibold text-[var(--text-muted)]">任务说明</h3>
+              <p className="prose-width mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--text-secondary)]">
                 {task.description || "暂无说明"}
               </p>
             </div>
-            <label className="block text-sm font-medium">
-              任务状态
-              <select
-                className="input mt-1.5"
-                value={task.status}
-                disabled={updateTask.isPending}
-                onChange={(event) =>
-                  updateTask.mutate({
-                    status: event.target.value as TaskStatus,
-                    expected_version: task.version,
-                  })
-                }
-              >
-                {(Object.entries(statusLabels) as [TaskStatus, string][]).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block text-sm font-medium">
-              负责人
-              <select
-                className="input mt-1.5"
-                value={task.assignee_user_id ?? ""}
-                disabled={updateTask.isPending || (workspace.kind === "team" && members.isPending)}
-                onChange={(event) =>
-                  updateTask.mutate({
-                    assignee_user_id: event.target.value || null,
-                    expected_version: task.version,
-                  })
-                }
-              >
-                <option value="">未分配</option>
-                {assignees.map((member) => (
-                  <option key={member.user_id} value={member.user_id}>
-                    {member.email}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="space-y-4">
+              <label className="block text-sm font-medium">
+                任务状态
+                <select
+                  className="input mt-1.5"
+                  value={task.status}
+                  disabled={updateTask.isPending}
+                  onChange={(event) =>
+                    updateTask.mutate({
+                      status: event.target.value as TaskStatus,
+                      expected_version: task.version,
+                    })
+                  }
+                >
+                  {(Object.entries(statusLabels) as [TaskStatus, string][]).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-sm font-medium">
+                负责人
+                <select
+                  className="input mt-1.5"
+                  value={task.assignee_user_id ?? ""}
+                  disabled={updateTask.isPending || (workspace.kind === "team" && members.isPending)}
+                  onChange={(event) =>
+                    updateTask.mutate({
+                      assignee_user_id: event.target.value || null,
+                      expected_version: task.version,
+                    })
+                  }
+                >
+                  <option value="">未分配</option>
+                  {assignees.map((member) => (
+                    <option key={member.user_id} value={member.user_id}>
+                      {member.email}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           </div>
         )}
 
@@ -396,15 +401,15 @@ export function TaskDetailPage() {
           </div>
         )}
         {conflictTask && (
-          <div className="mt-4 rounded-xl border border-[#f1d6a6] bg-[#fffaf0] p-4">
-            <p className="text-sm font-semibold text-[#7a4b08]">
+          <div className="alert-warning mt-4">
+            <p className="text-sm font-semibold">
               此任务已被其他成员或 Agent 更新。
             </p>
-            <p className="mt-1 text-xs text-[#765f3b]">
+            <p className="mt-1 text-xs text-[var(--warning-muted)]">
               服务器当前版本为 v{conflictTask.version}：{conflictTask.title}
             </p>
             {editing && (
-              <p className="mt-1 text-xs text-[#765f3b]">
+              <p className="mt-1 text-xs text-[var(--warning-muted)]">
                 标题和说明草稿仍保留在编辑框中；继续后会基于此版本重新提交。
               </p>
             )}
@@ -431,18 +436,15 @@ export function TaskDetailPage() {
 
       <section className="card">
         <div className="mb-4 flex items-end justify-between gap-3">
-          <div>
-            <p className="eyebrow">任务记录</p>
-            <h3 className="mt-1 text-lg font-semibold">工作汇报</h3>
-          </div>
-          <span className="text-xs text-[#6a776e]">
+          <h3 className="text-lg font-semibold">工作汇报</h3>
+          <span className="num-tabular text-xs text-[var(--text-muted)]">
             {reportData ? `共 ${reportData.total} 条` : ""}
           </span>
         </div>
 
         <form
           onSubmit={submitReport}
-          className="mb-6 space-y-3 rounded-xl border border-[#e6ece3] bg-[#f8faf5] p-4"
+          className="mb-6 space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4"
         >
           <label htmlFor="report-content" className="text-sm font-medium">
             添加工作汇报
@@ -465,7 +467,7 @@ export function TaskDetailPage() {
           />
           {addReport.isError && <ApiFeedback error={addReport.error} />}
           {savedReportNotice && (
-            <p role="status" className="text-xs font-medium text-[#26704b]">
+            <p role="status" className="text-xs font-medium text-[var(--success-text)]">
               汇报已提交
             </p>
           )}
@@ -483,15 +485,15 @@ export function TaskDetailPage() {
           <ApiFeedback error={reportsQuery.error} onRetry={() => void reportsQuery.refetch()} />
         )}
         {reportsQuery.isPending && (
-          <p className="py-8 text-center text-sm text-[#69776d]">正在加载汇报…</p>
+          <p className="py-8 text-center text-sm text-[var(--text-muted)]">正在加载汇报…</p>
         )}
         {reportData?.reports.length === 0 && (
-          <p className="py-8 text-center text-sm text-[#69776d]">
+          <p className="py-8 text-center text-sm text-[var(--text-muted)]">
             暂无汇报。Agent 也可以通过 MCP 在这里记录进度。
           </p>
         )}
         {reportData && reportData.reports.length > 0 && (
-          <div className="divide-y divide-[#edf1ea]">
+          <div className="divide-y divide-[var(--border-subtle)]">
             {reportData.reports.map((report) => (
               <article
                 key={report.id}
@@ -500,30 +502,29 @@ export function TaskDetailPage() {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold uppercase tracking-wide text-[#2f7253]">
+                    <span className="text-xs font-semibold text-[var(--accent-ink)]">
                       {formatActorName(report.actor_name, report.source, "人工")}
                     </span>
+                    <SourceBadge source={report.source} />
                     {report.latest_verdict && (
-                      <span className="rounded-full bg-[#edf1ea] px-2 py-0.5 text-[11px] font-medium text-[#53675a]">
+                      <span className="rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
                         {verdictLabels[report.latest_verdict]}
                       </span>
                     )}
                   </div>
-                  <time className="text-xs text-[#718076]">{formatDateTime(report.created_at)}</time>
+                  <time className="num-tabular text-xs text-[var(--text-muted)]">
+                    {formatDateTime(report.created_at)}
+                  </time>
                 </div>
-                <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-[#46574c]">
+                <p className="prose-width mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--text-secondary)]">
                   {report.content}
                 </p>
-                <ReportComments
+                <ReportInteractions
                   reportId={report.id}
                   taskId={task.id}
-                  initialCount={report.comment_count}
-                />
-                <ReportReviews
-                  reportId={report.id}
-                  taskId={task.id}
-                  initialCount={report.review_count}
-                  defaultExpanded={targetReportId === report.id}
+                  commentCount={report.comment_count}
+                  reviewCount={report.review_count}
+                  defaultReviewExpanded={targetReportId === report.id}
                 />
               </article>
             ))}

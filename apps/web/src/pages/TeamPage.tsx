@@ -153,19 +153,20 @@ export function TeamPage() {
   return (
     <div className="space-y-5">
       <header>
-        <p className="eyebrow">协作</p>
         <h2 className="page-title">工作区与团队</h2>
-        <p className="mt-2 text-sm text-[#56655a]">切换工作区、管理成员并处理团队邀请。</p>
+        <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
+          切换工作区、管理成员并处理团队邀请。
+        </p>
       </header>
 
       <section className="card">
         <h3 className="text-lg font-semibold">你的工作区</h3>
-        <div className="mt-3 divide-y divide-[#edf1ea]">
+        <div className="mt-3 divide-y divide-[var(--border-subtle)]">
           {workspaces.map((item) => (
             <div key={item.id} className="flex items-center justify-between gap-3 py-3">
               <div>
                 <p className="font-medium">{item.name}</p>
-                <p className="text-xs text-[#68766c]">
+                <p className="text-xs text-[var(--text-muted)]">
                   {item.kind === "team" ? "团队" : "个人"} ·{" "}
                   {item.role === "owner" ? "所有者" : "成员"}
                 </p>
@@ -198,7 +199,7 @@ export function TeamPage() {
             onChange={(event) => setTeamName(event.target.value)}
           />
           <button
-            className="primary-btn"
+            className="primary-btn shrink-0"
             disabled={!teamName.trim() || createTeam.isPending}
             type="submit"
           >
@@ -212,7 +213,7 @@ export function TeamPage() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-lg font-semibold">{workspace.name} 成员</h3>
-            <p className="mt-1 text-xs text-[#68766c]">
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
               {workspace.kind === "team"
                 ? isOwner
                   ? "团队所有者可邀请已注册用户、撤回邀请、重命名团队并移除成员。"
@@ -233,7 +234,7 @@ export function TeamPage() {
         </div>
 
         {workspace.kind === "team" && isOwner && (
-          <form onSubmit={submitRename} className="mt-4 flex flex-col gap-2 border-t border-[#edf1ea] pt-4 sm:flex-row">
+          <form onSubmit={submitRename} className="mt-4 flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-4 sm:flex-row">
             <label className="sr-only" htmlFor="rename-team-input">
               重命名当前团队
             </label>
@@ -260,7 +261,7 @@ export function TeamPage() {
         )}
         {renameTeam.isError && <div className="mt-3"><ApiFeedback error={renameTeam.error} /></div>}
         {renameNotice && (
-          <p role="status" className="mt-2 text-xs font-medium text-[#26704b]">
+          <p role="status" className="mt-2 text-xs font-medium text-[var(--success-text)]">
             团队名称已更新
           </p>
         )}
@@ -272,14 +273,14 @@ export function TeamPage() {
                 <ApiFeedback error={members.error} onRetry={() => void members.refetch()} />
               </div>
             )}
-            {members.isPending && <p className="py-4 text-sm">正在加载成员…</p>}
+            {members.isPending && <p className="py-4 text-sm text-[var(--text-muted)]">正在加载成员…</p>}
             {members.data && (
-              <div className="mt-3 divide-y divide-[#edf1ea]">
+              <div className="mt-3 divide-y divide-[var(--border-subtle)]">
                 {members.data.members.map((member) => (
                   <div key={member.user_id} className="flex items-center justify-between gap-3 py-3">
                     <div>
                       <p className="text-sm font-medium">{member.email}</p>
-                      <p className="text-xs text-[#68766c]">
+                      <p className="text-xs text-[var(--text-muted)]">
                         {member.role === "owner" ? "所有者" : "成员"}
                       </p>
                     </div>
@@ -303,7 +304,7 @@ export function TeamPage() {
         {workspace.kind === "team" && isOwner && (
           <form
             onSubmit={submitInvite}
-            className="mt-4 flex flex-col gap-2 border-t border-[#edf1ea] pt-4 sm:flex-row"
+            className="mt-4 flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-4 sm:flex-row"
           >
             <label className="sr-only" htmlFor="invite-email">
               受邀用户邮箱
@@ -318,7 +319,7 @@ export function TeamPage() {
               onChange={(event) => setEmail(event.target.value)}
             />
             <button
-              className="primary-btn"
+              className="primary-btn shrink-0"
               type="submit"
               disabled={!email.trim() || invite.isPending}
             >
@@ -327,7 +328,7 @@ export function TeamPage() {
           </form>
         )}
         {inviteNotice && (
-          <p role="status" className="mt-2 text-xs font-medium text-[#26704b]">
+          <p role="status" className="mt-2 text-xs font-medium text-[var(--success-text)]">
             {inviteNotice}
           </p>
         )}
@@ -336,7 +337,7 @@ export function TeamPage() {
         {leaveTeam.isError && <div className="mt-3"><ApiFeedback error={leaveTeam.error} /></div>}
 
         {workspace.kind === "team" && isOwner && (
-          <div className="mt-5 border-t border-[#edf1ea] pt-4">
+          <div className="mt-5 border-t border-[var(--border-subtle)] pt-4">
             <h4 className="text-sm font-semibold">已发出的邀请</h4>
             {sentInvitations.isError && (
               <div className="mt-2">
@@ -347,13 +348,13 @@ export function TeamPage() {
               </div>
             )}
             {sentInvitations.isPending && (
-              <p className="py-3 text-xs text-[#68766c]">正在加载邀请记录…</p>
+              <p className="py-3 text-xs text-[var(--text-muted)]">正在加载邀请记录…</p>
             )}
             {sentInvitations.data?.invitations.length === 0 && (
-              <p className="py-3 text-xs text-[#68766c]">尚未发出邀请。</p>
+              <p className="py-3 text-xs text-[var(--text-muted)]">尚未发出邀请。</p>
             )}
             {sentInvitations.data && sentInvitations.data.invitations.length > 0 && (
-              <div className="mt-2 divide-y divide-[#edf1ea]">
+              <div className="mt-2 divide-y divide-[var(--border-subtle)]">
                 {sentInvitations.data.invitations.map((item) => (
                   <div
                     key={item.id}
@@ -361,7 +362,7 @@ export function TeamPage() {
                   >
                     <div>
                       <p className="text-sm font-medium">{item.invitee_email}</p>
-                      <p className="text-xs text-[#68766c]">
+                      <p className="num-tabular text-xs text-[var(--text-muted)]">
                         {invitationStatusLabels[item.status]} · {formatDateTime(item.created_at)}
                       </p>
                     </div>
@@ -395,18 +396,18 @@ export function TeamPage() {
             <ApiFeedback error={invitations.error} onRetry={() => void invitations.refetch()} />
           </div>
         )}
-        {invitations.isPending && <p className="py-4 text-sm">正在加载邀请…</p>}
+        {invitations.isPending && <p className="py-4 text-sm text-[var(--text-muted)]">正在加载邀请…</p>}
         {pending.length === 0 && !invitations.isPending && (
-          <p className="py-4 text-sm text-[#68766c]">没有待处理邀请。</p>
+          <p className="py-4 text-sm text-[var(--text-muted)]">没有待处理邀请。</p>
         )}
         {pending.map((item) => (
           <div
             key={item.id}
-            className="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf1ea] py-3"
+            className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] py-3"
           >
             <div>
               <p className="font-medium">{item.workspace_name}</p>
-              <p className="text-xs text-[#68766c]">
+              <p className="num-tabular text-xs text-[var(--text-muted)]">
                 来自 {item.invited_by_email} · {formatDateTime(item.created_at)}
               </p>
             </div>

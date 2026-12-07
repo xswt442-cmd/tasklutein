@@ -3,9 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f7f9f2" />
+    <meta name="theme-color" content="#f4f7f1" />
     <link rel="icon" type="image/png" href="/favicon.png" />
-    <title>Tasklutein — tasks for people and agents</title>
+    <title>Tasklutein · 人与 Agent 协作任务台</title>
+    <script>
+      (function () {
+        var colors = {
+          sage: "#f4f7f1",
+          slate: "#f3f5f8",
+          sand: "#f7f4ee",
+          pine: "#0f1714",
+        };
+        try {
+          var t = window.localStorage.getItem("tasklutein-theme");
+          if (t && colors[t]) {
+            document.documentElement.dataset.theme = t;
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute("content", colors[t]);
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
