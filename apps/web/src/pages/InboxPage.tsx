@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Inbox as InboxIcon } from "lucide-react";
 import { Link } from "react-router";
 import { api } from "../api/client";
 import { queryKeys } from "../api/queryKeys";
 import type { Inbox } from "../api/types";
 import { ApiFeedback } from "../components/ApiFeedback";
 import { Pagination } from "../components/Pagination";
+import { SourceBadge } from "../components/SourceBadge";
+import { StatusBadge } from "../components/StatusBadge";
 import { useUrlPagination } from "../hooks/usePagination";
-import { formatActorName, formatDateTime, statusLabels } from "../lib/format";
+import { formatActorName, formatDateTime } from "../lib/format";
 import { useWorkspace } from "../workspace";
 
 type InboxKind = "all" | "tasks" | "reports";
@@ -50,9 +52,8 @@ export function InboxPage() {
   return (
     <div className="space-y-5">
       <header>
-        <p className="eyebrow">工作入口</p>
         <h2 className="page-title">待我处理</h2>
-        <p className="mt-2 text-sm text-[#56655a]">
+        <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
           当前工作区分配给你的任务，以及等待你评审的最新汇报。
         </p>
       </header>
@@ -77,7 +78,7 @@ export function InboxPage() {
             </button>
           ))}
         </div>
-        <label className="flex items-center gap-2 text-xs font-medium text-[#56655a]">
+        <label className="flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
           <input
             type="checkbox"
             checked={includeDone}
@@ -93,7 +94,7 @@ export function InboxPage() {
       </div>
 
       {data && data.pending_invitations_count > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce7d9] bg-[#f8faf5] px-4 py-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-3 text-sm">
           <span>你有 {data.pending_invitations_count} 条待处理的团队邀请。</span>
           <Link className="quiet-link" to="/team">
             前往处理 <ArrowRight size={14} />
@@ -103,7 +104,9 @@ export function InboxPage() {
 
       {inbox.isError && <ApiFeedback error={inbox.error} onRetry={() => void inbox.refetch()} />}
       {inbox.isPending && (
-        <section className="card py-10 text-center text-sm">正在加载待处理事项…</section>
+        <section className="card py-10 text-center text-sm text-[var(--text-muted)]">
+          正在加载待处理事项…
+        </section>
       )}
 
       {data && (
@@ -112,28 +115,35 @@ export function InboxPage() {
             <section className="card">
               <h3 className="text-lg font-semibold">
                 分配给我的任务{" "}
-                <span className="text-sm font-normal text-[#68766c]">{data.tasks_total}</span>
+                <span className="num-tabular text-sm font-normal text-[var(--text-muted)]">
+                  {data.tasks_total}
+                </span>
               </h3>
               {data.tasks.length === 0 && (
-                <p className="py-6 text-center text-sm text-[#68766c]">
-                  这一页没有分配给你的任务。
-                </p>
+                <div className="flex flex-col items-center gap-2 py-6 text-center">
+                  <span className="metric-icon">
+                    <InboxIcon size={18} aria-hidden="true" />
+                  </span>
+                  <p className="text-sm text-[var(--text-muted)]">这一页没有分配给你的任务。</p>
+                </div>
               )}
-              <div className="divide-y divide-[#edf1ea]">
+              <div className="divide-y divide-[var(--border-subtle)]">
                 {data.tasks.map((task) => (
                   <Link
                     key={task.id}
                     to={`/tasks/${task.id}`}
-                    className="flex items-center gap-3 py-3"
+                    className="task-list-row"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold">{task.title}</span>
-                      <span className="block truncate text-xs text-[#68766c]">
+                      <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">
+                        {task.title}
+                      </span>
+                      <span className="block truncate text-xs text-[var(--text-muted)]">
                         {task.description || "暂无说明"}
                       </span>
                     </span>
-                    <span className="text-xs text-[#4e6c56]">{statusLabels[task.status]}</span>
-                    <ArrowRight size={16} />
+                    <StatusBadge status={task.status} />
+                    <ArrowRight size={16} className="shrink-0 text-[var(--text-muted)]" />
                   </Link>
                 ))}
               </div>
@@ -144,31 +154,39 @@ export function InboxPage() {
             <section className="card">
               <h3 className="text-lg font-semibold">
                 待我评审的汇报{" "}
-                <span className="text-sm font-normal text-[#68766c]">{data.reports_total}</span>
+                <span className="num-tabular text-sm font-normal text-[var(--text-muted)]">
+                  {data.reports_total}
+                </span>
               </h3>
               {data.reports.length === 0 && (
-                <p className="py-6 text-center text-sm text-[#68766c]">
-                  这一页没有等待评审的汇报。
-                </p>
+                <div className="flex flex-col items-center gap-2 py-6 text-center">
+                  <span className="metric-icon">
+                    <InboxIcon size={18} aria-hidden="true" />
+                  </span>
+                  <p className="text-sm text-[var(--text-muted)]">这一页没有等待评审的汇报。</p>
+                </div>
               )}
-              <div className="divide-y divide-[#edf1ea]">
+              <div className="divide-y divide-[var(--border-subtle)]">
                 {data.reports.map(({ report, task_id, task_title }) => (
                   <Link
                     key={report.id}
                     to={`/tasks/${task_id}?report=${report.id}`}
-                    className="block py-4"
+                    className="block rounded-lg py-4 transition-[background-color] duration-150 hover:bg-[var(--bg-subtle)]"
                   >
-                    <div className="flex flex-wrap justify-between gap-2">
-                      <span className="text-sm font-semibold">{task_title}</span>
-                      <span className="text-xs text-[#68766c]">
-                        {formatActorName(report.actor_name, report.source, "成员")} ·{" "}
-                        {formatDateTime(report.created_at)}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-[var(--text-primary)]">
+                        {task_title}
+                      </span>
+                      <span className="num-tabular flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)]">
+                        <span>{formatActorName(report.actor_name, report.source, "成员")}</span>
+                        <SourceBadge source={report.source} />
+                        <span>· {formatDateTime(report.created_at)}</span>
                       </span>
                     </div>
-                    <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-sm text-[#46574c]">
+                    <p className="prose-width mt-2 line-clamp-3 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">
                       {report.content}
                     </p>
-                    <span className="quiet-link mt-1">
+                    <span className="quiet-link mt-1.5">
                       查看并评审 <ArrowRight size={14} />
                     </span>
                   </Link>

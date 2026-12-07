@@ -27,13 +27,13 @@ export function Pagination({
   const pageCount = Math.max(1, Math.ceil(total / limit));
 
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#edf1ea] pt-4">
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4">
       {onLimitChange ? (
-        <label className="flex items-center gap-2 text-xs text-[#66746a]">
+        <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
           每页
           <select
             aria-label="每页条数"
-            className="input w-auto py-2"
+            className="input w-auto py-1.5"
             value={limit}
             onChange={(event) => onLimitChange(Number(event.target.value))}
           >
@@ -45,12 +45,12 @@ export function Pagination({
           </select>
         </label>
       ) : (
-        <span className="text-xs text-[#66746a]">
+        <span className="num-tabular text-xs text-[var(--text-muted)]">
           共 {total} {totalUnit}
         </span>
       )}
       <div className="flex items-center gap-2 text-sm">
-        <span className="mr-1 text-xs text-[#66746a]">
+        <span className="num-tabular mr-1 text-xs text-[var(--text-muted)]">
           第 {pageNumber} / {pageCount} 页
         </span>
         <button

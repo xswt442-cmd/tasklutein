@@ -9,6 +9,7 @@ import { formatActorName, formatDateTime } from "../lib/format";
 import { useWorkspace } from "../workspace";
 import { ApiFeedback } from "./ApiFeedback";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { SourceBadge } from "./SourceBadge";
 
 export function ReportComments({
   reportId,
@@ -29,10 +30,10 @@ export function ReportComments({
       : "查看评论";
 
   return (
-    <div className="mt-4 border-t border-[#edf1ea] pt-3">
+    <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
       <button
         type="button"
-        className="quiet-link"
+        className="compact-btn"
         aria-expanded={expanded}
         aria-controls={`report-comments-${reportId}`}
         onClick={() => setExpanded((open) => !open)}
@@ -48,7 +49,7 @@ export function ReportComments({
   );
 }
 
-function ReportCommentPanel({
+export function ReportCommentPanel({
   reportId,
   taskId,
   readOnly,
@@ -110,7 +111,7 @@ function ReportCommentPanel({
 
   return (
     <div>
-      <h4 className="text-xs font-semibold text-[#53675a]">评论</h4>
+      <h4 className="text-xs font-semibold text-[var(--text-secondary)]">评论</h4>
       {!readOnly && (
         <form onSubmit={submit} className="mt-2 flex flex-col gap-2 sm:flex-row">
           <label className="sr-only" htmlFor={`comment-${reportId}`}>
@@ -137,30 +138,35 @@ function ReportCommentPanel({
       {commentsQuery.isError && (
         <ApiFeedback error={commentsQuery.error} onRetry={() => void commentsQuery.refetch()} />
       )}
-      {commentsQuery.isPending && <p className="mt-2 text-xs text-[#69776d]">正在加载评论…</p>}
+      {commentsQuery.isPending && (
+        <p className="mt-2 text-xs text-[var(--text-muted)]">正在加载评论…</p>
+      )}
       {commentsQuery.data?.total === 0 && !commentsQuery.isError && (
-        <p className="mt-2 text-xs text-[#69776d]">
+        <p className="mt-2 text-xs text-[var(--text-muted)]">
           {readOnly ? "暂无评论。" : "还没有评论。"}
         </p>
       )}
       {commentsQuery.data?.comments.map((comment) => (
         <div
           key={comment.id}
-          className="mt-3 flex items-start justify-between gap-3 rounded-lg bg-[#f8faf5] p-3"
+          className="mt-3 flex items-start justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3"
         >
           <div className="min-w-0">
-            <div className="flex flex-wrap gap-2 text-[11px] text-[#718076]">
-              <span>{formatActorName(comment.actor_name, comment.source)}</span>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+              <span className="font-medium text-[var(--text-secondary)]">
+                {formatActorName(comment.actor_name, comment.source)}
+              </span>
+              <SourceBadge source={comment.source} />
               <time>{formatDateTime(comment.created_at)}</time>
             </div>
-            <p className="mt-1 whitespace-pre-wrap break-words text-sm text-[#46574c]">
+            <p className="prose-width mt-1 whitespace-pre-wrap break-words text-sm text-[var(--text-secondary)]">
               {comment.content}
             </p>
           </div>
           {!readOnly && comment.can_delete && (
             <button
               type="button"
-              className="quiet-link shrink-0"
+              className="quiet-danger-btn shrink-0"
               disabled={deleteComment.isPending}
               onClick={() => setPendingDeleteId(comment.id)}
             >
@@ -171,7 +177,7 @@ function ReportCommentPanel({
       ))}
       {deleteComment.isError && <ApiFeedback error={deleteComment.error} />}
       {commentsQuery.data && commentsQuery.data.total > commentsQuery.data.limit && (
-        <div className="mt-2 flex items-center justify-end gap-2 text-xs text-[#66746a]">
+        <div className="num-tabular mt-2 flex items-center justify-end gap-2 text-xs text-[var(--text-muted)]">
           <span>
             评论 {offset + 1}–{Math.min(offset + commentsQuery.data.comments.length, commentsQuery.data.total)} /{" "}
             {commentsQuery.data.total}

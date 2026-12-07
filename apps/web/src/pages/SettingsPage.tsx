@@ -7,6 +7,7 @@ import { queryKeys } from "../api/queryKeys";
 import type { AgentToken, Session } from "../api/types";
 import { ApiFeedback } from "../components/ApiFeedback";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ThemeCardPicker } from "../components/ThemeSwitcher";
 import { copyToClipboard, formatDateTime, nowDateTimeLocal, toDateTimeLocal } from "../lib/format";
 import { useWorkspace } from "../workspace";
 
@@ -58,20 +59,21 @@ export function SettingsPage({ session }: { session: Session }) {
   return (
     <div className="space-y-6">
       <header>
-        <p className="eyebrow">个人资料</p>
         <h2 className="page-title">设置</h2>
-        <p className="mt-2 text-sm text-[#56655a]">查看账户信息并管理连接 Agent 的个人密钥。</p>
+        <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
+          查看账户信息、调整界面配色并管理连接 Agent 的密钥。
+        </p>
       </header>
 
       <section className="card">
         <h3 className="text-lg font-semibold">账户</h3>
         <dl className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
-            <dt className="text-xs font-medium text-[#718076]">已验证邮箱</dt>
+            <dt className="text-xs font-medium text-[var(--text-muted)]">已验证邮箱</dt>
             <dd className="mt-1 break-all text-sm">{session.user.email}</dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-[#718076]">当前工作区</dt>
+            <dt className="text-xs font-medium text-[var(--text-muted)]">当前工作区</dt>
             <dd className="mt-1 text-sm">
               {workspace.name} · {workspace.kind === "team" ? "团队" : "个人"}（
               {workspace.role === "owner" ? "所有者" : "成员"}）
@@ -80,21 +82,30 @@ export function SettingsPage({ session }: { session: Session }) {
         </dl>
       </section>
 
+      <section className="card space-y-3">
+        <div>
+          <h3 className="text-lg font-semibold">外观配色</h3>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">
+            选择工作台主题配色，切换后即时生效并保存在本地浏览器中。
+          </p>
+        </div>
+        <ThemeCardPicker />
+      </section>
+
       <section className="card space-y-5">
         <div>
-          <p className="eyebrow">Agent Keys</p>
-          <h3 className="mt-1 text-lg font-semibold">Agent 密钥</h3>
-          <p className="mt-1 text-sm text-[#66736a]">
+          <h3 className="text-lg font-semibold">Agent 密钥</h3>
+          <p className="prose-width mt-1 text-sm text-[var(--text-muted)]">
             可编辑名称和到期时间，或永久删除密钥。列表只显示 <code>tlu_</code> 和密钥后 3
             个字符；删除后密钥立即失效并从数据库移除，已有汇报、评论和活动保留但不再关联此密钥。创建后请立即保存明文；离开此页面后无法再次查看。
           </p>
         </div>
 
         {createdSecret && (
-          <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <div role="status" className="alert-warning">
             <p className="font-semibold">密钥仅显示这一次</p>
-            <p className="mt-1">将它保存到 Agent 客户端的凭据设置中。</p>
-            <code className="mt-3 block overflow-x-auto rounded-lg bg-white p-3 text-xs">
+            <p className="mt-1 text-[var(--warning-muted)]">将它保存到 Agent 客户端的凭据设置中。</p>
+            <code className="mt-3 block overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] p-3 text-xs text-[var(--text-primary)]">
               {createdSecret}
             </code>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -104,7 +115,7 @@ export function SettingsPage({ session }: { session: Session }) {
               </button>
               <button
                 type="button"
-                className="quiet-link"
+                className="compact-btn"
                 onClick={() => setConfirmCloseSecretOpen(true)}
               >
                 关闭
@@ -136,7 +147,7 @@ export function SettingsPage({ session }: { session: Session }) {
                 onChange={(event) => setExpiresAt(event.target.value)}
               />
             </label>
-            <div className="flex flex-wrap gap-1.5 text-xs">
+            <div className="flex flex-wrap gap-1 text-xs">
               {[
                 [7, "7 天"],
                 [30, "30 天"],
@@ -145,13 +156,13 @@ export function SettingsPage({ session }: { session: Session }) {
                 <button
                   key={days}
                   type="button"
-                  className="quiet-link"
+                  className="compact-btn"
                   onClick={() => setExpiresAt(nowDateTimeLocal(Number(days)))}
                 >
                   {label}
                 </button>
               ))}
-              <button type="button" className="quiet-link" onClick={() => setExpiresAt("")}>
+              <button type="button" className="compact-btn" onClick={() => setExpiresAt("")}>
                 永不过期
               </button>
             </div>
@@ -167,10 +178,10 @@ export function SettingsPage({ session }: { session: Session }) {
         </form>
         {createToken.isError && <ApiFeedback error={createToken.error} />}
 
-        <div className="border-t border-[#edf1ea] pt-4">
+        <div className="border-t border-[var(--border-subtle)] pt-4">
           <h4 className="font-semibold">已创建的密钥</h4>
           {tokens.isPending && (
-            <p role="status" className="py-5 text-sm text-[#69776d]">
+            <p role="status" className="py-5 text-sm text-[var(--text-muted)]">
               正在加载密钥…
             </p>
           )}
@@ -180,10 +191,10 @@ export function SettingsPage({ session }: { session: Session }) {
             </div>
           )}
           {tokens.data?.tokens.length === 0 && (
-            <p className="py-5 text-sm text-[#69776d]">尚未创建 Agent 密钥。</p>
+            <p className="py-5 text-sm text-[var(--text-muted)]">尚未创建 Agent 密钥。</p>
           )}
           {tokens.data && tokens.data.tokens.length > 0 && (
-            <ul className="mt-2 divide-y divide-[#edf1ea]">
+            <ul className="mt-2 divide-y divide-[var(--border-subtle)]">
               {tokens.data.tokens.map((token) => (
                 <AgentTokenRow
                   key={token.id}
@@ -275,18 +286,18 @@ function AgentTokenRow({
             <KeyRound size={15} />
             {token.name}
             {token.revoked_at && (
-              <span className="rounded-full bg-[#fcefed] px-2 py-0.5 text-[11px] font-medium text-[#9d4238]">
+              <span className="rounded-full border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--danger)]">
                 已撤销
               </span>
             )}
             {token.is_expired && (
-              <span className="rounded-full bg-[#fcefed] px-2 py-0.5 text-[11px] font-medium text-[#9d4238]">
+              <span className="rounded-full border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--danger)]">
                 已过期
               </span>
             )}
           </p>
-          <p className="mt-1 font-mono text-xs text-[#647268]">{token.prefix}</p>
-          <p className="mt-1 text-xs text-[#718076]">
+          <p className="mt-1 font-mono text-xs text-[var(--text-secondary)]">{token.prefix}</p>
+          <p className="num-tabular mt-1 text-xs text-[var(--text-muted)]">
             创建于 {formatDateTime(token.created_at)}{" "}
             {token.expires_at ? `· 到期于 ${formatDateTime(token.expires_at)}` : "· 永不过期"}
             {showCreator && token.created_by_email ? ` · 创建者：${token.created_by_email}` : ""}
@@ -318,7 +329,7 @@ function AgentTokenRow({
       {editing && (
         <form
           onSubmit={submitUpdate}
-          className="grid gap-3 rounded-xl border border-[#e6ece3] bg-[#f8faf5] p-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end"
+          className="grid gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end"
         >
           <label className="block text-sm font-medium">
             密钥名称

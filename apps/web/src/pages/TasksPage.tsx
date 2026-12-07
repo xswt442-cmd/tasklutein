@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Plus, Search, X } from "lucide-react";
+import { ArrowRight, ListTodo, Plus, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
@@ -8,6 +8,7 @@ import { invalidateTaskMutations, queryKeys } from "../api/queryKeys";
 import type { Session, TaskPage, TaskSort, TaskStatus, WorkspaceMember } from "../api/types";
 import { ApiFeedback } from "../components/ApiFeedback";
 import { Pagination } from "../components/Pagination";
+import { StatusBadge } from "../components/StatusBadge";
 import { useUrlPagination } from "../hooks/usePagination";
 import { formatDate, statusLabels } from "../lib/format";
 import { useWorkspace } from "../workspace";
@@ -124,9 +125,8 @@ export function TasksPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="eyebrow">工作区</p>
         <h2 className="page-title">任务</h2>
-        <p className="mt-2 text-sm text-[#56655a]">
+        <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
           搜索、筛选和更新当前任务。归档后可在历史页面查看或恢复。
         </p>
       </div>
@@ -137,11 +137,11 @@ export function TasksPage() {
             <h3 className="text-lg font-semibold">任务列表</h3>
             <div className="flex items-center gap-3">
               {hasFilters && (
-                <button type="button" className="quiet-link" onClick={clearFilters}>
+                <button type="button" className="compact-btn" onClick={clearFilters}>
                   <X size={14} /> 清空筛选
                 </button>
               )}
-              <span className="text-sm text-[#68766c]">
+              <span className="num-tabular text-sm text-[var(--text-muted)]">
                 {data ? `共 ${data.total} 项` : "正在读取…"}
               </span>
             </div>
@@ -166,7 +166,7 @@ export function TasksPage() {
           </form>
 
           <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_1fr]">
-            <label className="text-xs font-medium text-[#56655a]">
+            <label className="text-xs font-medium text-[var(--text-secondary)]">
               任务状态
               <select
                 aria-label="按任务状态筛选"
@@ -187,7 +187,7 @@ export function TasksPage() {
                 ))}
               </select>
             </label>
-            <label className="text-xs font-medium text-[#56655a]">
+            <label className="text-xs font-medium text-[var(--text-secondary)]">
               排序
               <select
                 aria-label="任务排序"
@@ -199,7 +199,7 @@ export function TasksPage() {
                 <option value="created_desc">最近创建</option>
               </select>
             </label>
-            <label className="text-xs font-medium text-[#56655a]">
+            <label className="text-xs font-medium text-[var(--text-secondary)]">
               负责人
               <select
                 aria-label="按负责人筛选"
@@ -226,37 +226,40 @@ export function TasksPage() {
 
           {tasks.isError && <ApiFeedback error={tasks.error} onRetry={() => void tasks.refetch()} />}
           {tasks.isPending && (
-            <p className="py-12 text-center text-sm text-[#69776d]">正在加载任务…</p>
+            <p className="py-12 text-center text-sm text-[var(--text-muted)]">正在加载任务…</p>
           )}
           {data && data.tasks.length === 0 && (
-            <p className="py-12 text-center text-sm text-[#69776d]">
-              {hasFilters ? "没有符合条件的任务。" : "这里还没有任务。"}
-            </p>
+            <div className="flex flex-col items-center gap-2 py-12 text-center">
+              <span className="metric-icon">
+                <ListTodo size={18} aria-hidden="true" />
+              </span>
+              <p className="text-sm text-[var(--text-muted)]">
+                {hasFilters ? "没有符合条件的任务。" : "这里还没有任务。"}
+              </p>
+            </div>
           )}
           {data && data.tasks.length > 0 && (
-            <div className="divide-y divide-[#edf1ea]">
+            <div className="divide-y divide-[var(--border-subtle)]">
               {data.tasks.map((task) => (
                 <Link key={task.id} to={`/tasks/${task.id}`} className="task-list-row">
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-[#203e30]">
+                    <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">
                       {task.title}
                     </span>
-                    <span className="mt-1 block truncate text-xs text-[#69776d]">
+                    <span className="mt-1 block truncate text-xs text-[var(--text-muted)]">
                       {task.description || "暂无说明"}
                     </span>
                   </span>
-                  <span className="shrink-0 rounded-full bg-[#f2f6ef] px-2.5 py-1 text-xs text-[#4e6c56]">
-                    {statusLabels[task.status]}
-                  </span>
+                  <StatusBadge status={task.status} />
                   {task.assignee_name && (
-                    <span className="hidden max-w-40 truncate rounded-full bg-[#edf5ed] px-2.5 py-1 text-xs text-[#4e6c56] sm:inline">
+                    <span className="hidden max-w-40 truncate rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs text-[var(--text-secondary)] sm:inline">
                       负责人：{task.assignee_name}
                     </span>
                   )}
-                  <time className="hidden shrink-0 text-xs text-[#718076] sm:block">
+                  <time className="num-tabular hidden shrink-0 text-xs text-[var(--text-muted)] sm:block">
                     {formatDate(task.updated_at)}
                   </time>
-                  <ArrowRight className="shrink-0 text-[#789180]" size={16} />
+                  <ArrowRight className="shrink-0 text-[var(--text-muted)]" size={16} />
                 </Link>
               ))}
             </div>
@@ -277,8 +280,7 @@ export function TasksPage() {
         </section>
 
         <section className="card">
-          <p className="eyebrow">新任务</p>
-          <h3 className="mb-4 mt-1 text-lg font-semibold">创建任务</h3>
+          <h3 className="mb-4 text-lg font-semibold">创建任务</h3>
           <form onSubmit={submitCreate} className="space-y-3">
             <label className="block text-sm font-medium">
               标题
@@ -302,7 +304,7 @@ export function TasksPage() {
               />
             </label>
             <div className="grid grid-cols-2 gap-3">
-              <label className="block text-xs font-medium text-[#56655a]">
+              <label className="block text-xs font-medium text-[var(--text-secondary)]">
                 初始状态
                 <select
                   aria-label="新任务状态"
@@ -317,7 +319,7 @@ export function TasksPage() {
                   ))}
                 </select>
               </label>
-              <label className="block text-xs font-medium text-[#56655a]">
+              <label className="block text-xs font-medium text-[var(--text-secondary)]">
                 负责人
                 <select
                   aria-label="新任务负责人"

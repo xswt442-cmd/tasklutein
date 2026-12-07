@@ -66,7 +66,7 @@ function Workspace() {
 
   if (bootstrap.isPending) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#f5f7f0] p-6">
+      <main className="flex min-h-screen items-center justify-center bg-[var(--bg-page)] p-6 text-[var(--text-primary)]">
         <p role="status">正在载入 Tasklutein…</p>
       </main>
     );
@@ -180,10 +180,9 @@ function WorkspaceRoutes({ session, signOut }: { session: Session; signOut: () =
             path="*"
             element={
               <section className="card text-center">
-                <p className="eyebrow">404</p>
-                <h2 className="mt-2 text-xl font-semibold">页面不存在</h2>
+                <h2 className="text-xl font-semibold">404 · 页面不存在</h2>
                 <NavLink to="/" className="primary-btn mt-5 inline-flex">
-                  返回工作台
+                  返回概览
                 </NavLink>
               </section>
             }

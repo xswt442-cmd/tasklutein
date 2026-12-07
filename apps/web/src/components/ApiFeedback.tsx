@@ -22,12 +22,12 @@ export function ApiFeedback({ error, onRetry }: { error: unknown; onRetry?: () =
   }
 
   return (
-    <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+    <div role="alert" className="alert-danger">
       <p>{message}</p>
       {requestId && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
           <code className="break-all">请求 ID：{requestId}</code>
-          <button type="button" className="text-red-900 underline" onClick={() => void copyRequestId()}>
+          <button type="button" className="compact-btn underline" onClick={() => void copyRequestId()}>
             {copied ? "已复制" : "复制请求 ID"}
           </button>
         </div>
@@ -36,7 +36,7 @@ export function ApiFeedback({ error, onRetry }: { error: unknown; onRetry?: () =
         {isUnauthorized && (
           <a
             href="/api/session/login"
-            className="rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-medium text-red-900"
+            className="secondary-btn text-xs"
           >
             重新登录
           </a>
@@ -44,7 +44,7 @@ export function ApiFeedback({ error, onRetry }: { error: unknown; onRetry?: () =
         {onRetry && (
           <button
             type="button"
-            className="rounded-lg border border-red-300 px-3 py-2 text-xs font-medium"
+            className="danger-btn text-xs"
             onClick={onRetry}
           >
             重试
