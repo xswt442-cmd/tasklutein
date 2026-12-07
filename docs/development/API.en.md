@@ -4,7 +4,7 @@ English · [简体中文](API.zh-CN.md)
 
 ## Public Ingress and Authentication
 
-Web and remote MCP use separate Cloudflare Worker hostnames. The Web host serves static pages and `/api/*`; the MCP host serves only the exact `/mcp` path, with other paths returning `404`. `/mcp` on the Web host is not forwarded to the MCP server. Use the configured `<web-host>` and `<mcp-host>` values; the two entry points have different URLs.
+Web and remote MCP use separate Cloudflare Worker hostnames. The Web host serves static pages and `/api/*`; the MCP host serves only the exact `/mcp` path, with other paths returning `404`. The Worker validates `Host` syntax and `WEB_HOST`/`MCP_HOST`/`ACCESS_TEAM_DOMAIN` configuration: malformed `Host` headers return `400 invalid_host`, invalid configuration or `WEB_HOST === MCP_HOST` returns `503 gateway_not_configured`, bare `/api` returns `404 path_not_allowed`, and `/api/.../` trailing slashes are normalized. Error and redirect responses include `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`, and MCP `401` responses include `WWW-Authenticate: Bearer`.
 
 Guests can browse the Web frontend, but the guest view does not request workspace data or expose business operations. Cloudflare Access protects the `/api/*` Web API path. After verifying the Access JWT, the Worker forwards its issuer, subject, and verified email to FastAPI in internal identity headers, removing any client-supplied headers with those names. Except for `GET /api/health`, the Web API requires an established user identity; after sign-in, `POST /api/session/bootstrap` creates or reads the user and default personal workspace. `GET /api/session/login` is a Worker-provided Access login entry that redirects to the home page after authentication. The browser does not send a business Bearer token.
 
@@ -26,9 +26,11 @@ Remote MCP clients send an Agent key as `Authorization: Bearer <AGENT_KEY>` to `
 | DELETE | `/api/agent-tokens/{uuid}` | Permanently delete a key in the current workspace |
 | GET | `/api/agent/whoami` | Validate an Agent key and return its user, workspace, and key identifiers |
 
-`POST /api/agent-tokens` accepts `{"name":"Build agent","expires_at":null}`. `name` must contain 1–80 characters. Optional `expires_at` must be a future timestamp with a timezone. Success returns `201` with a one-time plaintext `secret` and `token` metadata that does not contain the secret. The server stores only a digest and display prefix; plaintext appears only in the create response and cannot be retrieved through the API later. Metadata `prefix` is limited to `tlu_` plus the first three key characters; list and update responses contain no remaining key characters, plaintext, or digest. The list includes `id`, `name`, `prefix`, creation time, expiry, and revocation time; keys revoked before this migration remain listed until deleted. `PATCH` can update `name` and `expires_at` independently; setting `expires_at` to `null` means no expiry. Only active keys in the current workspace can be updated; revoked keys return `409`, and keys outside the workspace return `404`. `DELETE` physically removes the key row and returns `204`; repeated deletion returns `404`. Associated reports, comments, and activities remain, with `agent_token_id` set to `null`, so historical records no longer show that key's name.
+`POST /api/agent-tokens` accepts `{"name":"Build agent","expires_at":null}`. `name` must contain 1–80 characters. Optional `expires_at` must be a future timestamp with a timezone. Success returns `201` with a one-time plaintext `secret` and `token` metadata that does not contain the secret. The server stores only a digest and display prefix; plaintext appears only in the create response and cannot be retrieved through the API later. Metadata `prefix` is limited to `tlu_` plus the first three key characters. Lists return `id`, `name`, `prefix`, `created_at`, `expires_at`, `revoked_at`, `created_by_user_id`, `created_by_email`, and `is_expired`. In team workspaces, listing, updating, and deleting a key are restricted to its creator or a team Owner (`403 agent_token_forbidden`). `GET /api/agent/whoami` also returns `workspace_name`, `workspace_kind`, and `workspace_role`.
 
-Agent keys are for MCP identity validation and the API calls made by MCP. Requests to `/api/*` through the Web hostname use Web identity authentication; that hostname does not provide a public REST login using Agent Bearer keys.
+`PATCH` updates `name` and `expires_at` independently; setting `expires_at` to `null` means no expiry. Only active keys in the current workspace can be updated; revoked keys return `409`, and keys outside the workspace return `404`. `DELETE` physically removes the key row and returns `204`; repeated deletion returns `404`, while associated reports, comments, and activities remain with `agent_token_id` cleared.
+
+Agent keys are for MCP identity validation and API calls made by MCP. Requests to `/api/*` through the Web hostname use Web identity authentication; non-Bearer `Authorization` headers return `401` with `WWW-Authenticate: Bearer`.
 
 ## Workspaces, Invitations, and Membership
 
@@ -36,15 +38,18 @@ Agent keys are for MCP identity validation and the API calls made by MCP. Reques
 | --- | --- | --- |
 | GET | `/api/workspaces` | List workspaces and the current user's role in each |
 | POST | `/api/workspaces` | Create a team workspace; the creator is its Owner |
-| GET | `/api/workspaces/{workspace_id}/members` | List team members |
+| PATCH | `/api/workspaces/{workspace_id}` | Rename a team workspace as Owner |
+| GET | `/api/workspaces/{workspace_id}/members` | List personal or team workspace members (Web users and workspace Agents) |
 | GET | `/api/workspaces/{workspace_id}/invitations` | List invitations as the team Owner |
 | POST | `/api/workspaces/{workspace_id}/invitations` | Invite a registered user as the team Owner |
+| DELETE | `/api/workspaces/{workspace_id}/invitations/{invitation_id}` | Withdraw a pending invitation as the team Owner |
 | GET | `/api/invitations` | List invitations addressed to the current user |
 | POST | `/api/invitations/{invitation_id}/accept` | Accept an invitation and join the team |
 | POST | `/api/invitations/{invitation_id}/decline` | Decline an invitation |
 | DELETE | `/api/workspaces/{workspace_id}/members/{user_id}` | Remove a member as the Owner |
+| POST | `/api/workspaces/{workspace_id}/leave` | Leave a team workspace as a non-Owner member |
 
-Invitation bodies use `{"email":"member@example.com"}`. The invitee must already have a Tasklutein account; the API does not send email or create accounts. Team roles are `owner` and `member`: Owners can invite or remove members, while team members can use workspace tasks, reports, comments, and reviews. Role changes, Owner departure, and team deletion are not supported. Removing a member revokes their workspace access and invalidates Agent keys they created for that team. Any tasks assigned to them are unassigned in the same transaction; each affected task version increments and an activity is written.
+Invitation bodies use `{"email":"member@example.com"}`; the invitee must be an active registered Tasklutein user. Team roles are `owner` and `member`: renaming a team, managing invitations, removing members, deleting or archiving tasks, restoring or clearing archived tasks, and deleting activity records require `owner` (`403 workspace_owner_required`, or `404` for non-members). When a member leaves or is removed, active task assignments are cleared with version increments, archived snapshots remain unchanged, and their team Agent keys are permanently deleted in the same transaction.
 
 The browser selects its workspace with `X-Tasklutein-Workspace-ID`. FastAPI authorizes the membership on each request, and the header cannot grant access. Omitting it selects the personal workspace. The Worker forwards this selection header and continues to remove forged internal identity headers.
 
@@ -60,13 +65,13 @@ The browser selects its workspace with `X-Tasklutein-Workspace-ID`. FastAPI auth
 | GET | `/api/tasks/{uuid}` | Fetch a task in the current workspace |
 | PATCH | `/api/tasks/{uuid}` | Update title, description, status, or assignee using a task version |
 | GET | `/api/inbox` | Page the current user's assigned tasks and reports awaiting review |
-| DELETE | `/api/tasks/{uuid}?history=keep` | Archive a task and preserve its snapshot, reports, and activity |
-| DELETE | `/api/tasks/{uuid}?history=delete` | Permanently delete a task, reports, and activity |
+| DELETE | `/api/tasks/{uuid}?history=keep` | Archive a task as Owner and preserve its snapshot, reports, and activity |
+| DELETE | `/api/tasks/{uuid}?history=delete` | Permanently delete a task, reports, and activity as Owner |
 
 Create payload:
 
 ```json
-{"title":"Fix release workflow","description":"Run CI and verify results","status":"todo"}
+{"title":"Fix release workflow","description":"Run CI and verify results","status":"todo","assignee_user_id":null}
 ```
 
 Valid statuses are `todo`, `in_progress`, and `done`. Creation returns `201` with `{"task":...}`; list returns `{"tasks":[],"total":0,"limit":25,"offset":0}`; read and update return `{"task":...}`; deletion returns `204`. Invalid fields return `422`; a task missing from the current workspace returns `404`. The `done` status does not mean that a task is archived.
@@ -75,13 +80,13 @@ New tasks start at `version: 1`; list, detail, create, and update responses retu
 
 The optional `assignee_user_id` must identify a member of the current workspace; send `null` to clear the assignee. The task-list `assignee` filter accepts `me`, `unassigned`, or a current workspace member UUID. Removing an assignee increments the task version so an editor can detect the change.
 
-`GET /api/inbox` accepts `limit` (1–100, default 20) and nonnegative `offset`, and pages the merged `tasks` and `reports` lists by update time. Tasks are unarchived tasks assigned to the current user. Reports are the latest report by another actor on each current-workspace task, excluding reports this user has reviewed. The inbox is a query view; it does not send notifications.
+`GET /api/inbox` accepts `kind` (`all`, `tasks`, `reports`), `include_done` (boolean, default `false`), `limit` (1–100, default 20), and `offset` (0–1000), returning `tasks_total`, `reports_total`, and `pending_invitations_count`. Completed (`done`) tasks are excluded by default unless `include_done=true` is passed.
 
-Current-task endpoints, Overview, search, and MCP task tools include only tasks whose `archived_at` is null. Archived tasks are available only through the History API. Accessing an archived task through a current-task or report endpoint, or accessing a task in another workspace, returns `404`.
+Current-task endpoints, Overview, search, and MCP task tools include only tasks whose `archived_at` is null. Archived tasks are available only through the History API. Accessing an archived task through a current-task or report endpoint returns `404`.
 
 List query parameters are optional `status`, `q` (case-insensitive literal search over title and description, up to 200 characters), `sort` (`updated_desc` or `created_desc`), `limit` (1–200), and nonnegative `offset`. If `limit` is omitted, up to 200 tasks are returned. Results use descending UUID as a secondary sort key. `total` counts every task in the workspace matching the filters, independent of the current page.
 
-`GET /api/overview` returns `total`, `by_status`, `recent_activities`, and `generated_at`. Status counts cover every current task in the workspace, not just the first 200; recent activity contains at most five records and is scoped to the same workspace.
+`GET /api/overview` returns `total`, `by_status`, `assigned_to_me_count`, `pending_reviews_count`, `archived_count`, `recent_activities`, and `generated_at`. Status counts cover every current task in the workspace; recent activity contains at most five records.
 
 ## Report REST API
 
@@ -90,13 +95,13 @@ List query parameters are optional `status`, `q` (case-insensitive literal searc
 | GET | `/api/tasks/{uuid}/reports` | Page reports for a task in the current workspace |
 | POST | `/api/tasks/{uuid}/reports` | Append a report and return `201` |
 
-Each report can have flat comments; threaded replies are not supported. Comment endpoints are scoped to the report and its task's workspace. Web users and Agent keys in that workspace can read and add comments. The request body is `{"content":"..."}`; after trimming surrounding whitespace, content must contain 1–2,000 characters. Listing accepts `limit` (1–100, default 25) and nonnegative `offset`, sorts stably by creation time and UUID ascending, and returns `comments`, `total`, `limit`, and `offset`. Each comment contains `id`, `report_id`, `content`, `source`, the current `actor_name`, and UTC `created_at`.
+Report list entries include `comment_count`, `review_count`, and `latest_verdict`, and all API timestamps serialize as UTC ISO-8601 strings ending with `Z`. Flat comments return a `can_delete` flag; deletion is limited to the comment author or a workspace Owner (`403 comment_delete_forbidden`). Writing comments or reviews on an archived report returns `409 task_archived`.
 
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/api/reports/{report_id}/comments` | Page comments on a report in the current workspace; archived reports remain readable |
-| POST | `/api/reports/{report_id}/comments` | Add a comment and return `201`; archived reports are immutable |
-| DELETE | `/api/reports/{report_id}/comments/{comment_id}` | Physically delete a comment; Web users only, and archived reports are immutable |
+| POST | `/api/reports/{report_id}/comments` | Add a comment and return `201`; archived reports return `409 task_archived` |
+| DELETE | `/api/reports/{report_id}/comments/{comment_id}` | Physically delete a comment as author or Owner; archived reports return `409 task_archived` |
 
 Comment deletion is permanent. Deleting a report, task, or task history physically cascades to its comments. Creating or deleting a comment creates no activity event and does not change the task's `updated_at`.
 
@@ -109,7 +114,7 @@ The body accepts only `{"content":"..."}`. FastAPI sets report `source`, user at
 | GET | `/api/reports/{report_id}/reviews` | Read reviews for a current-workspace report; Web users and Agents can read |
 | PUT | `/api/reports/{report_id}/review` | Create or update the current Web user's own review |
 
-Review requests accept an integer `score` (1–5), a `verdict` (`approved` or `needs_work`), and an optional `note` (up to 1,000 characters). Each user has one review per report; repeat submissions update that record. Only human members of the current workspace can write reviews. Agents may read them but cannot submit a score. Archived reports remain readable, but reviews cannot be created or updated after archive. Responses include the reviewer, score, verdict, note, and creation/update times. Reviews do not change the task version or `updated_at`. There is no leaderboard or review-delete API. Reviews cascade with their report when it is deleted.
+Review requests accept an integer `score` (1–5), a `verdict` (`approved` or `needs_work`), and an optional `note` (up to 1,000 characters). `GET` responses include `is_self_review` per review and return `my_review: null` for Agent callers. Each human member has one review per report; archived reports return `409 task_archived`.
 
 ## History and Activity REST API
 
@@ -118,9 +123,10 @@ Review requests accept an integer `score` (1–5), a `verdict` (`approved` or `n
 | GET | `/api/history/tasks` | Filter and page archived tasks in the current workspace |
 | GET | `/api/history/tasks/{uuid}` | Read the complete task fields captured at archive time |
 | GET | `/api/history/tasks/{uuid}/reports` | Read all reports for an archived task, with pagination |
-| DELETE | `/api/history/tasks/{uuid}` | Clear the task's reports and activity; permanently delete it if archived |
+| POST | `/api/history/tasks/{uuid}/restore` | Restore an archived task to the active list as Owner |
+| DELETE | `/api/history/tasks/{uuid}` | Permanently delete an archived task and its history as Owner; active tasks return `409 task_not_archived` |
 | GET | `/api/activity` | Filter and page activity in the current workspace |
-| DELETE | `/api/activity/{event_id}` | Delete one activity record in the current workspace |
+| DELETE | `/api/activity/{event_id}` | Delete one activity record as Owner |
 
 The task row stores the UTC archive time in `archived_at`; a null value means the task is current. Archiving preserves the original task ID, all task fields, every report, and the associated activity. Archived tasks and reports are read-only. `DELETE /api/tasks/{uuid}?history=keep` archives the task and creates `task.deleted`; `history=delete` physically deletes the task with its reports and activity. Omitting `history` preserves legacy client behavior and physically deletes the full group. When clearing all history for a current task, the task and its state remain while all reports and activity are removed. When the task is archived, the same operation also physically deletes the archived task. IDs outside the current workspace return `404`. History and activity read endpoints are available to Web users and Agents within their workspace; task deletion, whole-history cleanup, and single-activity deletion require a verified Web user identity.
 
@@ -136,21 +142,27 @@ URL: `https://<mcp-host>/mcp`. On the configured MCP hostname, the Worker routes
 
 ## MCP Tools
 
+HTTP MCP exposes `/health`, applies a 15-second upstream timeout, passes through controlled `400`/`403`/`404`/`409`/`422`/`428`/`503` errors, and preserves `503` from `whoami` rather than collapsing it to `401`. It provides 15 tools validated against `apps/mcp/src/tool-names.json`:
+
 | Tool | Input summary | Behavior |
 | --- | --- | --- |
-| `list_tasks` | optional status, q, sort, limit, offset | Search and list one page from the key's workspace |
+| `get_whoami` | none | Return authenticated user, workspace name, kind, role, and key metadata |
+| `list_workspace_members` | none | List members in the key's workspace |
+| `get_overview` | none | Read workspace task counts, personal counters, and recent activity |
+| `list_tasks` | optional status, assignee, q, sort, limit, offset | Search and list one page from the key's workspace |
 | `list_reports` | task_id (UUID), optional limit and offset | Read one report page for a task in that workspace |
-| `get_task` | id (UUID) | Read a task and its default first report page |
-| `create_task` | title, optional description | Create a task in the key's workspace |
-| `update_task` | id, expected_version, optional title/description/status/assignee_user_id | Update task fields or assignee using the version read; reread and compare after a conflict |
+| `get_task` | id (UUID) | Return flattened `{task, reports, reports_total, reports_limit, reports_offset}` |
+| `create_task` | title, optional description, status, assignee_user_id | Create a task in the key's workspace |
+| `update_task` | id, expected_version, at least one of title/description/status/assignee_user_id | Update task fields or assignee using the version read; reread and compare after a conflict |
 | `add_report` | task_id, content | Append an Agent report |
 | `list_report_comments` | report_id (UUID), optional limit and offset | Read one page of comments on a report in that workspace |
 | `list_report_reviews` | report_id (UUID) | Read human reviews for a report; Agents are read-only |
 | `add_report_comment` | report_id (UUID), content | Add an Agent comment to a current report in that workspace |
+| `list_activity` | optional event_type, source, task_id, limit, offset | Filter and page workspace activity |
+| `list_archived_tasks` | optional q, limit, offset | Search and page archived tasks |
+| `get_archived_task` | id (UUID) | Read a single archived task snapshot |
 
-The optional local stdio MCP adapter uses a personal Agent key configured as `TASKLUTEIN_API_TOKEN` and calls the FastAPI REST API for that workspace. Existing MCP task tools operate only on current tasks and do not read or modify archived tasks.
-
-API requests with a declared body larger than 64 KiB return `413`; MCP has a separate 1 MiB request limit. API errors preserve `detail` and include `code` and `request_id`. Validation `detail` is an array of field errors and does not echo rejected input. Each API response includes `X-Request-ID`; the Worker replaces client-supplied IDs before forwarding. Logs contain the request ID, route, method, status, and duration, without request bodies or credentials. Common statuses include missing/invalid identity `401`, unauthorized request or invalid gateway credential `403`, unconfigured gateway or unavailable database `503`, validation `422`, and missing record in the current workspace `404`. The public Worker drops unapproved proxy headers and rejects origin redirects. Fine-grained roles, cursor pagination, API rate limits, OAuth, and a tamper-proof security audit log are not implemented.
+The optional local stdio MCP adapter reads `TASKLUTEIN_API_TOKEN` and rejects placeholder tokens. FastAPI enforces a streaming 64 KiB request body limit (including chunked requests) and returns `413` on overflow.
 
 ## Database Upgrade Compatibility
 
