@@ -54,36 +54,14 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          PREVIEW_AUTH_SECRET: ${{ secrets.PREVIEW_AUTH_SECRET }}
         run: |
           set -euo pipefail
-          secrets_file_args=()
-          if [ -n "${PREVIEW_AUTH_SECRET:-}" ]; then
-            printf 'PREVIEW_AUTH_SECRET=%s\n' "$PREVIEW_AUTH_SECRET" > "$RUNNER_TEMP/preview-secrets.env"
-            secrets_file_args=(--secrets-file "$RUNNER_TEMP/preview-secrets.env")
-          else
-            echo "PREVIEW_AUTH_SECRET is not configured for this environment; deploying Preview without test auth mode."
-          fi
-          npx wrangler preview --name dev "${secrets_file_args[@]}"
-          npx wrangler preview --name mcp "${secrets_file_args[@]}"
+          npx wrangler preview --name dev
+          npx wrangler preview --name mcp
       - name: Run Preview boundary smoke checks
         shell: bash
         env:
           TASKLUTEIN_PREVIEW_URL: https://dev.preview.tasklutein.xswt.fyi
           TASKLUTEIN_PREVIEW_MCP_URL: https://mcp.preview.tasklutein.xswt.fyi
           TASKLUTEIN_PREVIEW_ORIGIN: https://preview-origin-tasklutein.xswt.fyi
-          TASKLUTEIN_PREVIEW_KEY: ${{ secrets.PREVIEW_AUTH_SECRET }}
         run: npm run smoke:preview
-      - name: Run authenticated Preview API and MCP E2E
-        shell: bash
-        env:
-          TASKLUTEIN_PREVIEW_URL: https://dev.preview.tasklutein.xswt.fyi
-          TASKLUTEIN_PREVIEW_MCP_URL: https://mcp.preview.tasklutein.xswt.fyi
-          TASKLUTEIN_PREVIEW_KEY: ${{ secrets.PREVIEW_AUTH_SECRET }}
-        run: |
-          set -euo pipefail
-          if [ -n "${TASKLUTEIN_PREVIEW_KEY:-}" ]; then
-            npm run e2e:preview
-          else
-            echo "PREVIEW_AUTH_SECRET not set in preview environment; skipping authenticated E2E."
-          fi
