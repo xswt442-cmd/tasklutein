@@ -25,7 +25,7 @@ it("configures the Web and MCP branch Previews with isolated Access settings", (
     WEB_HOST: "dev.preview.tasklutein.xswt.fyi",
     MCP_HOST: "mcp.preview.tasklutein.xswt.fyi",
     ACCESS_TEAM_DOMAIN: "black-credit-e420.cloudflareaccess.com",
-    ACCESS_AUD: "ded870d0b45493adf15d058b50f77ac3f83a0e37b3c752ad2bb2eae77247413b",
+    ACCESS_AUD: "c78b663cbdcad30ffb5058192cbaedf817170cc152406e31cb26dc07f5f60c5c",
   });
   expect(previewVars?.WEB_HOST).not.toBe(previewVars?.MCP_HOST);
   expect(previewVars).not.toHaveProperty("ORIGIN_GATEWAY_TOKEN");
