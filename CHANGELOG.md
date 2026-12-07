@@ -13,6 +13,7 @@ This file records shipped features, fixes, compatibility changes, and upgrade re
 - 支持在 `POST /api/tasks` 直接指定负责人，并扩展 `/api/overview` 与 `/api/inbox` 的筛选和计数能力。
 - MCP 服务新增 `get_whoami`、`list_workspace_members`、`get_overview`、`list_activity`、`list_archived_tasks`、`get_archived_task` 6 个只读工具（共 15 个工具）以及 HTTP `/health` 健康检查接口。
 - 前端新增 4 套配色主题（鼠尾草、冷岩、暖砚与深松暗色模式）及首绘前防闪烁加载，并增加任务状态标签与 `Agent` 来源标识。
+- 新增 `PREVIEW_AUTH_SECRET` 预览环境专用测试认证模式（仅限 `.preview.` 与本地域名，支持 `/__preview/login` 切换 `owner`/`member` 测试身份与 `X-Tasklutein-Preview-Key`），以及推送 `dev` 自动部署 Preview Worker 的 `.github/workflows/deploy-preview.yml`。
 
 **改进**
 - 拆分后端 API 与前端页面和组件模块，将原生 `window.confirm` 全部替换为模态 `ConfirmDialog`。
@@ -41,6 +42,7 @@ This file records shipped features, fixes, compatibility changes, and upgrade re
 - Add team renaming (`PATCH /api/workspaces/{id}`), pending invitation withdrawal (`DELETE /api/workspaces/{id}/invitations/{invitation_id}`), member self-leave (`POST /api/workspaces/{id}/leave`), archived task restore (`POST /api/history/tasks/{id}/restore`), `assignee_user_id` on `POST /api/tasks`, and expanded `/api/overview` and `/api/inbox` filters and counters.
 - Add 6 read-only MCP tools (`get_whoami`, `list_workspace_members`, `get_overview`, `list_activity`, `list_archived_tasks`, `get_archived_task`, totaling 15 tools) and the HTTP MCP `/health` endpoint.
 - Add 4 frontend color themes (Sage, Slate, Sand, and Pine dark mode) with pre-paint initialization, plus semantic task status and `Agent` source badges.
+- Add secret-gated Preview test auth mode (`PREVIEW_AUTH_SECRET`, restricted to `.preview.` and local hostnames, with `/__preview/login` `owner`/`member` switching and `X-Tasklutein-Preview-Key`) and `.github/workflows/deploy-preview.yml` to auto-deploy Preview Workers on `dev` pushes.
 
 **Improved**
 - Modularize backend API and frontend components, replace all native `window.confirm` calls with `ConfirmDialog`, fix the desktop 2-column task-detail layout, and align the mobile 2×2 overview stats grid.

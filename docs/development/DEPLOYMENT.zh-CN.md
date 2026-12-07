@@ -29,11 +29,9 @@ docker compose -f deploy/compose.yml --env-file deploy/.env.preview.example conf
 
 `npm run build:worker` 执行 Wrangler dry-run，`docker compose config --quiet` 只校验 Compose 配置。二者都不会检查运行中的生产服务。
 
-`npx wrangler preview --name dev` 更新 Web Preview，`npx wrangler preview --name mcp` 更新专用的 MCP Preview。两者都使用 `wrangler.jsonc` 中隔离的 `previews.vars`，不要对这些 hostname 运行 Production 的 `wrangler deploy`。`npm run smoke:preview` 检查公开前端和健康检查、未认证的 API/MCP 请求是否被拒绝，以及源站是否拒绝无效请求，运行前要把 `TASKLUTEIN_PREVIEW_MCP_URL` 设置为专用 MCP Preview hostname。
+`npx wrangler preview --name dev` 更新 Web Preview，`npx wrangler preview --name mcp` 更新专用的 MCP Preview，两者也可以由推送 `dev` 触发的 `.github/workflows/deploy-preview.yml` 自动部署（需在 GitHub `preview` 环境配置 `CLOUDFLARE_API_TOKEN`）。如果 Previews Base 配置了 `PREVIEW_AUTH_SECRET`（至少 32 个字符，且仅在 `.preview.` 或本地域名生效），Preview 改为使用轻量的预览测试认证：浏览器可通过 `/__preview/login` 切换 `owner`（`preview-owner@example.test`）或 `member`（`preview-member@example.test`）的 HMAC 签名 Cookie，脚本则通过 `TASKLUTEIN_PREVIEW_KEY`（请求头 `X-Tasklutein-Preview-Key`）运行 `npm run smoke:preview` 和 `npm run e2e:preview`。未配置 `PREVIEW_AUTH_SECRET` 时，Preview 仍按 `ACCESS_TEAM_DOMAIN` 与 `ACCESS_AUD` 校验 Cloudflare Access，可使用 `TASKLUTEIN_PREVIEW_ACCESS_COOKIE`。
 
-取得 Preview 当次授权并通过 One-time PIN 登录后，`npm run e2e:preview` 使用 `TASKLUTEIN_PREVIEW_ACCESS_COOKIE` 和 `TASKLUTEIN_PREVIEW_MCP_URL`。可以通过 `TASKLUTEIN_PREVIEW_WORKSPACE_ID` 选择已加入的团队工作区，或传入已有的 `TASKLUTEIN_PREVIEW_AGENT_KEY`。
-
-未提供 Agent 密钥时，脚本会创建一个临时工作区密钥，并在测试结束后删除。脚本创建带唯一标记的任务，通过 REST/MCP 验证版本更新、冲突、汇报、评论和评审，然后删除测试任务与临时密钥。Cookie、密钥和工作区 ID 不得写入日志或提交。脚本固定指向 Preview，不能提供 Production 凭据。失败时先按脚本提示检查测试记录的清理情况。
+运行 `npm run e2e:preview` 前需将 `TASKLUTEIN_PREVIEW_MCP_URL` 指向专用 MCP Preview 主机，可选配置 `TASKLUTEIN_PREVIEW_WORKSPACE_ID` 或 `TASKLUTEIN_PREVIEW_AGENT_KEY`。未提供 Agent 密钥时，脚本会创建并在结束后删除临时密钥与测试任务。Cookie、预览密钥和工作区 ID 不得写入日志或提交，也不要对 Production 使用 Preview 脚本。
 
 ## PostgreSQL 基线与迁移
 
