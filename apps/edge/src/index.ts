@@ -200,6 +200,40 @@ async function importPreviewHmacKey(secret: string): Promise<CryptoKey> {
 }
 
 const PREVIEW_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
+const PREVIEW_LOGIN_MAX_BYTES = 8 * 1024;
+
+async function readRequestTextLimited(
+  request: Request,
+  maxBytes: number,
+): Promise<{ text: string } | { tooLarge: true }> {
+  const contentLength = request.headers.get("Content-Length");
+  if (contentLength && /^\d+$/.test(contentLength) && Number(contentLength) > maxBytes) {
+    return { tooLarge: true };
+  }
+  if (!request.body) return { text: "" };
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return { tooLarge: true };
+      }
+      chunks.push(value);
+    }
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { text: new TextDecoder().decode(merged) };
+}
 
 async function signPreviewUser(
   user: PreviewUserRole,
@@ -325,9 +359,18 @@ async function handlePreviewAuthEndpoint(
     key = incoming.searchParams.get("key") ?? "";
     asUser = incoming.searchParams.get("as") ?? "owner";
   } else if (request.method === "POST") {
+    const bodyResult = await readRequestTextLimited(request, PREVIEW_LOGIN_MAX_BYTES);
+    if ("tooLarge" in bodyResult) {
+      return gatewayError("request_too_large", 413, requestId);
+    }
     const ct = request.headers.get("Content-Type") ?? "";
     if (ct.includes("application/json")) {
-      const parsed = await request.json().catch(() => null);
+      let parsed: unknown = null;
+      try {
+        parsed = JSON.parse(bodyResult.text);
+      } catch {
+        parsed = null;
+      }
       const body =
         parsed && typeof parsed === "object" && !Array.isArray(parsed)
           ? (parsed as { key?: unknown; as?: unknown })
@@ -335,8 +378,7 @@ async function handlePreviewAuthEndpoint(
       key = typeof body.key === "string" ? body.key : "";
       asUser = typeof body.as === "string" ? body.as : "owner";
     } else {
-      const text = await request.text();
-      const params = new URLSearchParams(text);
+      const params = new URLSearchParams(bodyResult.text);
       key = params.get("key") ?? "";
       asUser = params.get("as") ?? "owner";
     }

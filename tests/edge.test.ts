@@ -595,6 +595,17 @@ describe("Cloudflare Worker with real local FastAPI and MCP services", () => {
     );
     expect(nullJsonLogin.status).toBe(401);
 
+    const oversizedLogin = await proxyGateway(
+      new Request(`https://${previewWebHost}/__preview/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: "x".repeat(10 * 1024), as: "owner" }),
+      }),
+      previewEnv,
+      fetchLocalOrigin,
+    );
+    expect(oversizedLogin.status).toBe(413);
+
     const badRole = await proxyGateway(
       new Request(`https://${previewWebHost}/__preview/login`, {
         method: "POST",
