@@ -39,9 +39,11 @@ export function TaskDetailPage() {
   const [conflictTask, setConflictTask] = useState<Task | null>(null);
   const [savedTaskNotice, setSavedTaskNotice] = useState(false);
   const [savedReportNotice, setSavedReportNotice] = useState(false);
+  const [locateNotice, setLocateNotice] = useState<"stopped" | "not_found" | null>(null);
 
   const targetReportId = searchParams.get("report");
-  const scrolledReportRef = useRef<string | null>(null);
+  const autoLocateDoneRef = useRef(false);
+  const autoLocateStartOffsetRef = useRef<number | null>(null);
   const { offset: reportOffset, setOffset: setReportOffset, updateParams } = useUrlPagination({
     offsetKey: "reports_offset",
     defaultLimit: 25,
@@ -75,25 +77,40 @@ export function TaskDetailPage() {
   });
 
   useEffect(() => {
-    scrolledReportRef.current = null;
+    autoLocateDoneRef.current = false;
+    autoLocateStartOffsetRef.current = null;
+    setLocateNotice(null);
   }, [targetReportId, taskId]);
 
   useEffect(() => {
     if (!targetReportId || !taskQuery.data || !reportsQuery.data) return;
-    if (scrolledReportRef.current === targetReportId) return;
+    if (autoLocateDoneRef.current) return;
     const element = document.getElementById(`report-${targetReportId}`);
     if (element) {
-      scrolledReportRef.current = targetReportId;
+      autoLocateDoneRef.current = true;
+      setLocateNotice(null);
       if (typeof element.scrollIntoView === "function") {
         element.scrollIntoView({ behavior: "smooth", block: "center" });
       }
       return;
     }
+    if (autoLocateStartOffsetRef.current === null) {
+      autoLocateStartOffsetRef.current = reportOffset;
+    }
     const { reports, total, limit } = reportsQuery.data;
     const nextOffset = reportOffset + reports.length;
-    if (reports.length > 0 && nextOffset < total && nextOffset <= 20 * limit) {
-      updateParams({ reports_offset: String(nextOffset) });
+    const maxAutoOffset = autoLocateStartOffsetRef.current + 20 * limit;
+    if (reports.length > 0 && nextOffset < total) {
+      if (nextOffset <= maxAutoOffset) {
+        updateParams({ reports_offset: String(nextOffset) });
+      } else {
+        autoLocateDoneRef.current = true;
+        setLocateNotice("stopped");
+      }
+      return;
     }
+    autoLocateDoneRef.current = true;
+    setLocateNotice("not_found");
   }, [targetReportId, taskQuery.data, reportsQuery.data, reportOffset, updateParams]);
 
   useEffect(() => {
@@ -546,13 +563,57 @@ export function TaskDetailPage() {
           </div>
         )}
 
+        {locateNotice && (
+          <div role="status" className="alert-warning mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span>
+              {locateNotice === "stopped"
+                ? "已自动查找 20 页汇报，尚未定位到目标汇报，可继续向后查找或手动翻页。"
+                : "当前页及后续汇报中未找到目标汇报。"}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {locateNotice === "stopped" && reportData && reportOffset + reportData.reports.length < reportData.total && (
+                <button
+                  type="button"
+                  className="secondary-btn text-xs"
+                  onClick={() => {
+                    autoLocateStartOffsetRef.current = reportOffset + reportData.reports.length;
+                    autoLocateDoneRef.current = false;
+                    setLocateNotice(null);
+                    setReportOffset(reportOffset + reportData.reports.length);
+                  }}
+                >
+                  继续向后查找
+                </button>
+              )}
+              {reportOffset > 0 && (
+                <button
+                  type="button"
+                  className="secondary-btn text-xs"
+                  onClick={() => {
+                    autoLocateStartOffsetRef.current = 0;
+                    autoLocateDoneRef.current = false;
+                    setLocateNotice(null);
+                    setReportOffset(0);
+                  }}
+                >
+                  从第 1 页查找
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {reportData && reportData.total > reportData.limit && (
           <Pagination
             offset={reportOffset}
             limit={reportData.limit}
             total={reportData.total}
             fetching={reportsQuery.isFetching}
-            onOffsetChange={setReportOffset}
+            onOffsetChange={(nextOffset) => {
+              autoLocateDoneRef.current = true;
+              setLocateNotice(null);
+              setReportOffset(nextOffset);
+            }}
             prevLabel="上一页汇报"
             nextLabel="下一页汇报"
             totalUnit="条"
