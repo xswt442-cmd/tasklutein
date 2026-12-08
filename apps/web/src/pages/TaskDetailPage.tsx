@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Pencil, Save, Send, Trash2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, ApiError } from "../api/client";
@@ -41,7 +41,8 @@ export function TaskDetailPage() {
   const [savedReportNotice, setSavedReportNotice] = useState(false);
 
   const targetReportId = searchParams.get("report");
-  const { offset: reportOffset, setOffset: setReportOffset } = useUrlPagination({
+  const scrolledReportRef = useRef<string | null>(null);
+  const { offset: reportOffset, setOffset: setReportOffset, updateParams } = useUrlPagination({
     offsetKey: "reports_offset",
     defaultLimit: 25,
     enabled: Boolean(taskId),
@@ -74,12 +75,26 @@ export function TaskDetailPage() {
   });
 
   useEffect(() => {
-    if (!targetReportId || !reportsQuery.data) return;
+    scrolledReportRef.current = null;
+  }, [targetReportId, taskId]);
+
+  useEffect(() => {
+    if (!targetReportId || !taskQuery.data || !reportsQuery.data) return;
+    if (scrolledReportRef.current === targetReportId) return;
     const element = document.getElementById(`report-${targetReportId}`);
-    if (element && typeof element.scrollIntoView === "function") {
-      element.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (element) {
+      scrolledReportRef.current = targetReportId;
+      if (typeof element.scrollIntoView === "function") {
+        element.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      return;
     }
-  }, [targetReportId, reportsQuery.data]);
+    const { reports, total, limit } = reportsQuery.data;
+    const nextOffset = reportOffset + reports.length;
+    if (reports.length > 0 && nextOffset < total && nextOffset <= 20 * limit) {
+      updateParams({ reports_offset: String(nextOffset) });
+    }
+  }, [targetReportId, taskQuery.data, reportsQuery.data, reportOffset, updateParams]);
 
   useEffect(() => {
     if (!savedTaskNotice) return;

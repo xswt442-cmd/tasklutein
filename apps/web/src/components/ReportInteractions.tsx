@@ -19,10 +19,15 @@ export function ReportInteractions({
   defaultReviewExpanded?: boolean;
 }) {
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsMounted, setCommentsMounted] = useState(false);
   const [reviewsOpen, setReviewsOpen] = useState(defaultReviewExpanded);
+  const [reviewsMounted, setReviewsMounted] = useState(defaultReviewExpanded);
 
   useEffect(() => {
-    if (defaultReviewExpanded) setReviewsOpen(true);
+    if (defaultReviewExpanded) {
+      setReviewsOpen(true);
+      setReviewsMounted(true);
+    }
   }, [defaultReviewExpanded]);
 
   const commentLabel = commentsOpen
@@ -45,7 +50,10 @@ export function ReportInteractions({
           className="compact-btn"
           aria-expanded={commentsOpen}
           aria-controls={`report-comments-${reportId}`}
-          onClick={() => setCommentsOpen((open) => !open)}
+          onClick={() => {
+            setCommentsMounted(true);
+            setCommentsOpen((open) => !open);
+          }}
         >
           <MessageSquare size={13} aria-hidden="true" />
           {commentLabel}
@@ -55,7 +63,10 @@ export function ReportInteractions({
           className="compact-btn"
           aria-expanded={reviewsOpen}
           aria-controls={`report-reviews-${reportId}`}
-          onClick={() => setReviewsOpen((open) => !open)}
+          onClick={() => {
+            setReviewsMounted(true);
+            setReviewsOpen((open) => !open);
+          }}
         >
           <ClipboardCheck size={13} aria-hidden="true" />
           {reviewLabel}
@@ -63,7 +74,7 @@ export function ReportInteractions({
       </div>
 
       <div id={`report-comments-${reportId}`} hidden={!commentsOpen}>
-        {commentsOpen && (
+        {commentsMounted && (
           <div className="mt-3">
             <ReportCommentPanel reportId={reportId} taskId={taskId} readOnly={readOnly} />
           </div>
@@ -71,7 +82,7 @@ export function ReportInteractions({
       </div>
 
       <div id={`report-reviews-${reportId}`} hidden={!reviewsOpen}>
-        {reviewsOpen && (
+        {reviewsMounted && (
           <div className="mt-3">
             <ReportReviewPanel reportId={reportId} taskId={taskId} readOnly={readOnly} />
           </div>

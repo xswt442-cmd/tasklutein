@@ -63,6 +63,7 @@ export type Activity = {
   id: string;
   task_id: string;
   task_title: string;
+  task_is_archived?: boolean;
   event_type: ActivityEventType;
   actor_type: ActivitySource;
   actor_name: string | null;
