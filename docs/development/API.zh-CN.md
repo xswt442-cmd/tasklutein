@@ -34,7 +34,7 @@ Web Cloudflare Access 应用的会话时长为 30 天，Allow Policy 继承应�
 
 `DELETE` 永久删除密钥行并返回 `204`，重复删除返回 `404`。关联的汇报、评论和活动保留，`agent_token_id` 置空，因此历史记录不再显示该密钥名称。
 
-Agent 密钥只允许在 MCP 身份验证和 MCP 所调用的 API 中使用。通过 Web hostname 发起的 `/api/*` 请求按 Web 身份认证，非 Bearer `Authorization` 请求头会返回 `401` 与 `WWW-Authenticate: Bearer`。
+Agent 密钥只允许在 MCP 身份验证和 MCP 所调用的 API 中使用。直接向 FastAPI `/api/*` 发送非 Bearer `Authorization` 请求头会返回 `401` 与 `WWW-Authenticate: Bearer`。通过 Web hostname 发起的 `/api/*` 请求由 Worker 按 Cloudflare Access 认证（缺少 Access 身份时返回 `401` 但不附带 `WWW-Authenticate: Bearer`），并在转发给 FastAPI 前移除 `Authorization` 请求头。
 
 ## 工作区、邀请与成员
 
@@ -118,7 +118,7 @@ Agent 密钥只允许在 MCP 身份验证和 MCP 所调用的 API 中使用。�
 | GET | `/api/reports/{report_id}/reviews` | 读取当前工作区汇报的成员评审；用户和 Agent 均可读 |
 | PUT | `/api/reports/{report_id}/review` | 创建或更新当前 Web 用户自己的评审 |
 
-评审请求接受 `score`（1–5 整数）、`verdict`（`approved` 或 `needs_work`）及可选 `note`（最多 1000 字符）。`GET` 响应在每条评审中返回 `is_self_review` 标记，Agent 读取时 `my_review` 为 `null`。每位人类成员对同一汇报只有一条评审，重复提交会更新该记录，归档汇报返回 `409 task_archived`。
+评审请求接受 `score`（1–5 整数）、`verdict`（`approved` 或 `needs_work`）及可选 `note`（最多 1000 字符）。`GET /api/reports/{report_id}/reviews` 对归档汇报也返回 `200`，在每条评审中返回 `is_self_review` 标记，Agent 读取时 `my_review` 为 `null`。每位人类成员对同一汇报只有一条评审，重复提交会更新该记录，对归档汇报执行 `PUT` 评审写入会返回 `409 task_archived`。
 
 ## 历史与活动 REST API
 
@@ -132,7 +132,7 @@ Agent 密钥只允许在 MCP 身份验证和 MCP 所调用的 API 中使用。�
 | GET | `/api/activity` | 筛选并分页查询当前工作区的活动 |
 | DELETE | `/api/activity/{event_id}` | Owner 删除当前工作区中的单条活动 |
 
-归档时间保存在任务行的 `archived_at`（UTC）字段，空值表示当前任务。归档会保留原任务 ID、全部任务字段、所有汇报和关联活动，归档后任务及其汇报只读。`DELETE /api/tasks/{uuid}?history=keep` 归档任务并产生 `task.deleted` 活动。`history=delete` 物理删除该任务及其汇报和活动。省略 `history` 时沿用旧客户端行为，物理删除整组数据。删除整组历史时，如果任务仍是当前任务，服务端保留任务本身及其状态，只清除全部汇报和活动；如果任务已经归档，则连同归档任务一并物理删除。对其他工作区的 ID 操作按 `404` 处理。历史和活动读取接口支持工作区内的 Web 用户及 Agent，删除任务、清理整组历史和删除单条活动则要求已验证的 Web 用户身份。
+归档时间保存在任务行的 `archived_at`（UTC）字段，空值表示当前任务。归档会保留原任务 ID、全部任务字段、所有汇报和关联活动，归档后任务及其汇报只读。`DELETE /api/tasks/{uuid}?history=keep` 归档任务并产生 `task.deleted` 活动。`history=delete` 物理删除该任务及其汇报和活动。省略 `history` 时沿用旧客户端行为，物理删除整组数据。`DELETE /api/history/tasks/{uuid}` 仅用于物理删除已归档任务及其全部汇报、评论、评审和活动；对活跃任务调用会返回 `409 task_not_archived`。对其他工作区的 ID 操作按 `404` 处理。历史和活动读取接口支持工作区内的 Web 用户及 Agent，任务归档/删除、恢复归档、清理已归档任务和删除单条活动则要求工作区 Owner 的 Web 身份。
 
 `GET /api/history/tasks` 支持 `q`（标题和说明中的不区分大小写字面文本搜索，最多 200 字符）、`limit`（1–200，默认 25）和非负 `offset`，结果按归档时间降序、再按 UUID 降序排序。历史汇报接口的 `limit` 为 1–100、默认 100，同样支持非负 `offset`；分页只限制本次读取，不会截断归档保存的数据。
 

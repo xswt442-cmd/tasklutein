@@ -12,7 +12,7 @@
 
 ## Features
 
-- **Personal and team workspaces:** visitors see a static preview; signed-in users receive a personal workspace and can create teams, rename teams, send or withdraw invitations, and leave teams.
+- **Personal and team workspaces:** visitors see a static preview; signed-in users receive a personal workspace and can create teams. Team Owners can rename teams and send or withdraw invitations, while non-Owner members can leave teams at any time.
 - **Task management:** create and edit tasks, filter by status, assignee, or text, and let workspace owners archive, restore, or permanently delete tasks.
 - **Overview and history:** inspect task counts and recent activity in Overview, read archived snapshots in History, and let owners restore archived tasks or clear history.
 - **Team collaboration:** assign workspace members to tasks and filter assigned incomplete tasks and unreviewed reports in the Inbox.
