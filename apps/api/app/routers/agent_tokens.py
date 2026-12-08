@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import Principal, require_agent_principal, require_user_principal
 from ..database import get_db
-from ..models import AgentToken, User, Workspace
+from ..models import AgentToken, User, Workspace, WorkspaceMember
 from ..schemas import (
     AgentTokenCreate,
     AgentTokenCreateResponse,
@@ -65,6 +65,16 @@ def create_agent_token(
     principal: Principal = Depends(require_user_principal),
     db: Session = Depends(get_db),
 ):
+    member = db.scalar(
+        select(WorkspaceMember)
+        .where(
+            WorkspaceMember.workspace_id == principal.workspace_id,
+            WorkspaceMember.user_id == principal.user_id,
+        )
+        .with_for_update()
+    )
+    if member is None:
+        raise HTTPException(status_code=403, detail="workspace_access_denied")
     secret = "tlu_" + secrets.token_urlsafe(32)
     token = AgentToken(
         workspace_id=principal.workspace_id,

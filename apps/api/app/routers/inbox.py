@@ -143,7 +143,7 @@ def list_inbox(
             items.append({
                 "kind": "report_review",
                 "updated_at": ensure_utc(report.updated_at),
-                "sort_id": str(report.task_id),
+                "sort_id": str(report.report_id),
                 "task_id": report.task_id,
                 "task_title": report.title,
                 "report": {

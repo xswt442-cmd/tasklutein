@@ -175,7 +175,12 @@ def update_task(
         summary = {"changed_fields": changed_fields}
     record_activity(db, request, principal, task, event_type, summary)
     db.commit()
-    task = find_active_task(db, task.id, principal.workspace_id, populate_existing=True)
+    task = db.scalar(
+        select(Task)
+        .options(selectinload(Task.assignee))
+        .where(Task.id == task.id, Task.workspace_id == principal.workspace_id)
+        .execution_options(populate_existing=True)
+    )
     return {"task": TaskView.model_validate(task)}
 
 

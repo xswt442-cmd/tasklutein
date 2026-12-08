@@ -120,3 +120,36 @@ def test_cors_preflight_allows_put_without_gateway_header(client: TestClient):
 
 def test_gateway_fixture_uses_a_long_secret():
     assert len(GATEWAY_TOKEN) >= 32
+
+
+def test_body_disconnect_aborts_before_invoking_app():
+    import asyncio
+
+    from app.middleware import GatewayMiddleware
+
+    called = False
+
+    async def dummy_app(scope, receive, send):
+        nonlocal called
+        called = True
+
+    middleware = GatewayMiddleware(dummy_app)
+    messages = iter([
+        {"type": "http.request", "body": b'{"title":"partial', "more_body": True},
+        {"type": "http.disconnect"},
+    ])
+
+    async def receive():
+        return next(messages)
+
+    async def send(message):
+        pass
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/api/tasks",
+        "headers": [(b"x-tasklutein-gateway", GATEWAY_TOKEN.encode("utf-8"))],
+    }
+    asyncio.run(middleware(scope, receive, send))
+    assert called is False

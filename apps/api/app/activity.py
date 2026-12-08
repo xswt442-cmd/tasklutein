@@ -58,7 +58,7 @@ def activity_page(
 
     total = (db.scalar(select(func.count(Activity.id)).where(*filters)) or 0) if include_total else 0
     rows = db.execute(
-        select(Activity, Task.title, User.email, AgentToken.name)
+        select(Activity, Task.title, Task.archived_at, User.email, AgentToken.name)
         .join(Task, Activity.task_id == Task.id)
         .outerjoin(User, Activity.actor_user_id == User.id)
         .outerjoin(AgentToken, Activity.agent_token_id == AgentToken.id)
@@ -72,6 +72,7 @@ def activity_page(
             id=activity.id,
             task_id=activity.task_id,
             task_title=task_title,
+            task_is_archived=task_archived_at is not None,
             event_type=activity.event_type,
             actor_type=activity.actor_type,
             actor_user_id=activity.actor_user_id,
@@ -81,6 +82,6 @@ def activity_page(
             summary=activity.summary,
             occurred_at=activity.occurred_at,
         )
-        for activity, task_title, user_email, agent_name in rows
+        for activity, task_title, task_archived_at, user_email, agent_name in rows
     ]
     return {"activities": activities, "total": total, "limit": limit, "offset": offset}

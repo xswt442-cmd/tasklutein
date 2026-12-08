@@ -317,3 +317,25 @@ def test_activity_and_history_cleanup_are_workspace_scoped_and_owner_only(client
     )
     assert remaining.status_code == 200
     assert remaining.json()["total"] == 0
+
+
+def test_restore_archived_task_clears_departed_assignee(client: TestClient):
+    member_headers = bootstrap_identity(client, "restore-member", "restore-member@example.test")
+    workspace_id, _ = create_team_and_invite(client, member_headers)
+    owner_headers = workspace_headers(user_headers(), workspace_id)
+    team_member = workspace_headers(member_headers, workspace_id)
+    member_id = client.get("/api/me", headers=team_member).json()["user"]["id"]
+
+    created = client.post(
+        "/api/tasks",
+        headers=owner_headers,
+        json={"title": "Departed assignee task", "assignee_user_id": member_id},
+    )
+    assert created.status_code == 201
+    task_id = created.json()["task"]["id"]
+    assert client.delete(f"/api/tasks/{task_id}?history=keep", headers=owner_headers).status_code == 204
+    assert client.post(f"/api/workspaces/{workspace_id}/leave", headers=team_member).status_code == 204
+
+    restored = client.post(f"/api/history/tasks/{task_id}/restore", headers=owner_headers)
+    assert restored.status_code == 200
+    assert restored.json()["task"]["assignee_user_id"] is None
