@@ -359,3 +359,72 @@ def test_postgres_concurrent_report_comment_and_archive_leave_consistent_history
         )
     assert orphan_comments == 0
     assert task_is_archived is True
+
+
+def test_postgres_concurrent_agent_token_create_and_member_removal_never_revives_key(postgres_database: str):
+    command.upgrade(alembic_config(), "head")
+    with TestClient(app) as client:
+        owner_headers, _ = new_identity(client, "token-race-owner")
+        member_headers, _ = new_identity(client, "token-race-member")
+        member_user = client.get("/api/me", headers=member_headers).json()["user"]
+        workspace_id = client.post(
+            "/api/workspaces", headers=owner_headers, json={"name": f"Race Team {uuid4().hex}"}
+        ).json()["workspace"]["id"]
+        invitation_id = client.post(
+            f"/api/workspaces/{workspace_id}/invitations",
+            headers=owner_headers,
+            json={"email": member_user["email"]},
+        ).json()["invitation"]["id"]
+        assert client.post(f"/api/invitations/{invitation_id}/accept", headers=member_headers).status_code == 200
+
+    barrier = threading.Barrier(2)
+    team_member_headers = {**member_headers, "X-Tasklutein-Workspace-ID": workspace_id}
+
+    def create_token():
+        with TestClient(app) as client:
+            barrier.wait(timeout=10)
+            return client.post(
+                "/api/agent-tokens",
+                headers=team_member_headers,
+                json={"name": f"Racing key {uuid4().hex}"},
+            )
+
+    def remove_member():
+        with TestClient(app) as client:
+            barrier.wait(timeout=10)
+            return client.delete(
+                f"/api/workspaces/{workspace_id}/members/{member_user['id']}",
+                headers=owner_headers,
+            )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        token_future = executor.submit(create_token)
+        remove_future = executor.submit(remove_member)
+        token_response = token_future.result(timeout=30)
+        remove_response = remove_future.result(timeout=30)
+
+    assert remove_response.status_code == 204, remove_response.text
+    assert token_response.status_code in {201, 403, 404}, token_response.text
+
+    with TestClient(app) as client:
+        reinvite_id = client.post(
+            f"/api/workspaces/{workspace_id}/invitations",
+            headers=owner_headers,
+            json={"email": member_user["email"]},
+        ).json()["invitation"]["id"]
+        assert client.post(f"/api/invitations/{reinvite_id}/accept", headers=member_headers).status_code == 200
+
+        if token_response.status_code == 201:
+            secret = token_response.json()["secret"]
+            whoami = client.get("/api/agent/whoami", headers={"Authorization": f"Bearer {secret}"})
+            assert whoami.status_code == 401, whoami.text
+
+    with create_engine(postgres_database).connect() as connection:
+        remaining_tokens = connection.scalar(
+            text(
+                "SELECT count(*) FROM agent_tokens "
+                "WHERE workspace_id = :wid AND created_by = :uid"
+            ),
+            {"wid": workspace_id, "uid": member_user["id"]},
+        )
+    assert remaining_tokens == 0
