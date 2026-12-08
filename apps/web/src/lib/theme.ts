@@ -105,11 +105,17 @@ export function useTheme() {
     function syncTheme() {
       setThemeState(getActiveTheme());
     }
+    function handleStorage(event: StorageEvent) {
+      if (event.key !== null && event.key !== THEME_STORAGE_KEY) return;
+      const next = isValidTheme(event.newValue) ? event.newValue : getStoredTheme();
+      applyTheme(next, { persist: false });
+      setThemeState(next);
+    }
     window.addEventListener(THEME_CHANGE_EVENT, syncTheme);
-    window.addEventListener("storage", syncTheme);
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener(THEME_CHANGE_EVENT, syncTheme);
-      window.removeEventListener("storage", syncTheme);
+      window.removeEventListener("storage", handleStorage);
     };
   }, []);
 

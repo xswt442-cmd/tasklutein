@@ -3,7 +3,7 @@ import { Archive, ArrowRight, Clock3, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router";
-import { api } from "../api/client";
+import { api, formatApiError } from "../api/client";
 import { invalidateHistoryMutations, queryKeys } from "../api/queryKeys";
 import type {
   Activity,
@@ -366,7 +366,7 @@ export function HistoryPage() {
                       <p className="mt-2 break-words text-sm font-semibold text-[var(--text-primary)]">
                         <Link
                           to={
-                            activity.event_type === "task.deleted"
+                            activity.task_is_archived
                               ? `/history/tasks/${activity.task_id}`
                               : `/tasks/${activity.task_id}`
                           }
@@ -400,7 +400,10 @@ export function HistoryPage() {
                           type="button"
                           className="quiet-danger-btn"
                           disabled={deleteActivity.isPending}
-                          onClick={() => setPendingDeleteActivity(activity)}
+                          onClick={() => {
+                            deleteActivity.reset();
+                            setPendingDeleteActivity(activity);
+                          }}
                         >
                           <Trash2 size={13} aria-hidden="true" />
                           删除此活动
@@ -431,10 +434,14 @@ export function HistoryPage() {
         open={pendingDeleteActivity !== null}
         title="删除这条活动记录？"
         description="只删除这条活动记录？任务和工作汇报会保留。"
+        error={deleteActivity.isError ? formatApiError(deleteActivity.error) : null}
         confirmLabel="确认删除"
         loading={deleteActivity.isPending}
         onCancel={() => {
-          if (!deleteActivity.isPending) setPendingDeleteActivity(null);
+          if (!deleteActivity.isPending) {
+            deleteActivity.reset();
+            setPendingDeleteActivity(null);
+          }
         }}
         onConfirm={() => {
           if (pendingDeleteActivity) deleteActivity.mutate(pendingDeleteActivity.id);

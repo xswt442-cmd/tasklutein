@@ -39,15 +39,18 @@ export function InboxPage() {
     },
   });
 
+  const data = inbox.data;
+  const maxInboxOffset = 1000;
+  const browsableTotal = data ? Math.min(data.total, maxInboxOffset + data.limit) : undefined;
+  const hasTruncatedTotal = Boolean(data && data.total > maxInboxOffset + data.limit);
+
   useUrlPagination({
     offsetKey: "offset",
     defaultLimit: 25,
-    total: inbox.data?.total,
+    total: browsableTotal,
     actualLimit: inbox.data?.limit,
     enabled: true,
   });
-
-  const data = inbox.data;
 
   return (
     <div className="space-y-5">
@@ -196,15 +199,22 @@ export function InboxPage() {
           )}
 
           {(data.total > data.limit || offset > 0) && (
-            <Pagination
-              offset={offset}
-              limit={data.limit}
-              total={data.total}
-              fetching={inbox.isFetching}
-              onOffsetChange={setOffset}
-              prevLabel="上一页待处理事项"
-              nextLabel="下一页待处理事项"
-            />
+            <>
+              <Pagination
+                offset={offset}
+                limit={data.limit}
+                total={browsableTotal ?? data.total}
+                fetching={inbox.isFetching}
+                onOffsetChange={setOffset}
+                prevLabel="上一页待处理事项"
+                nextLabel="下一页待处理事项"
+              />
+              {hasTruncatedTotal && (
+                <p className="mt-2 text-xs text-[var(--text-muted)]">
+                  待处理列表最多浏览前 {maxInboxOffset + data.limit} 条，请使用上方筛选缩小范围。
+                </p>
+              )}
+            </>
           )}
         </>
       )}

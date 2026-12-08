@@ -220,6 +220,12 @@ export function TasksPage() {
                     {member.email}
                   </option>
                 ))}
+                {assignee !== "all" &&
+                  assignee !== "me" &&
+                  assignee !== "unassigned" &&
+                  !members.data?.members.some((member) => member.user_id === assignee) && (
+                    <option value={assignee}>已筛选成员（{assignee.slice(0, 8)}…）</option>
+                  )}
               </select>
             </label>
           </div>
@@ -334,6 +340,18 @@ export function TasksPage() {
                     </option>
                   ))}
                 </select>
+                {workspace.kind === "team" && members.isError && (
+                  <span className="mt-1 flex items-center gap-2 text-[11px] text-[var(--danger)]">
+                    <span>成员列表加载失败</span>
+                    <button
+                      type="button"
+                      className="underline"
+                      onClick={() => void members.refetch()}
+                    >
+                      重试
+                    </button>
+                  </span>
+                )}
               </label>
             </div>
             {createTask.isError && <ApiFeedback error={createTask.error} />}

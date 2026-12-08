@@ -106,7 +106,14 @@ export function TeamPage() {
       api<void>(`/workspaces/${workspace.id}/members/${userId}`, { method: "DELETE" }),
     onSuccess: async () => {
       setPendingRemoveMember(null);
-      await client.invalidateQueries({ queryKey: queryKeys.members(workspace.id) });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: queryKeys.members(workspace.id) }),
+        client.invalidateQueries({ queryKey: queryKeys.tasks(workspace.id) }),
+        client.invalidateQueries({ queryKey: queryKeys.activity(workspace.id) }),
+        client.invalidateQueries({ queryKey: queryKeys.inbox(workspace.id) }),
+        client.invalidateQueries({ queryKey: queryKeys.overview(workspace.id) }),
+        client.invalidateQueries({ queryKey: queryKeys.agentTokens(workspace.id) }),
+      ]);
     },
   });
 
@@ -114,9 +121,9 @@ export function TeamPage() {
     mutationFn: () => api<void>(`/workspaces/${workspace.id}/leave`, { method: "POST" }),
     onSuccess: async () => {
       setConfirmLeaveOpen(false);
-      await client.invalidateQueries({ queryKey: queryKeys.workspaces() });
       const personal = workspaces.find((item) => item.kind === "personal");
       if (personal) selectWorkspace(personal.id);
+      await client.invalidateQueries({ queryKey: queryKeys.workspaces() });
     },
   });
 
@@ -127,6 +134,7 @@ export function TeamPage() {
       await Promise.all([
         client.invalidateQueries({ queryKey: queryKeys.myInvitations() }),
         client.invalidateQueries({ queryKey: queryKeys.workspaces() }),
+        client.invalidateQueries({ queryKey: queryKeys.inbox(workspace.id) }),
       ]);
     },
   });

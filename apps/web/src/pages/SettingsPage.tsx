@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, KeyRound, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "../api/client";
 import { queryKeys } from "../api/queryKeys";
@@ -20,23 +20,32 @@ export function SettingsPage({ session }: { session: Session }) {
   const [copied, setCopied] = useState(false);
   const [confirmCloseSecretOpen, setConfirmCloseSecretOpen] = useState(false);
 
+  useEffect(() => {
+    setCreatedSecret(null);
+    setCopied(false);
+    setConfirmCloseSecretOpen(false);
+    return () => setCreatedSecret(null);
+  }, [workspace.id]);
+
   const tokens = useQuery({
     queryKey: queryKeys.agentTokens(workspace.id),
     queryFn: () => api<{ tokens: AgentToken[] }>("/agent-tokens"),
   });
 
   const createToken = useMutation({
-    mutationFn: () =>
-      api<{ token: AgentToken; secret: string }>("/agent-tokens", {
+    mutationFn: async () => {
+      const result = await api<{ token: AgentToken; secret: string }>("/agent-tokens", {
         method: "POST",
         body: JSON.stringify({
           name: name.trim(),
           expires_at: expiresAt ? new Date(expiresAt).toISOString() : null,
         }),
-      }),
-    onSuccess: async (result) => {
+      });
       setCreatedSecret(result.secret);
       setCopied(false);
+      return { token: result.token };
+    },
+    onSuccess: async () => {
       setName("");
       setExpiresAt("");
       await client.invalidateQueries({ queryKey: queryKeys.agentTokens(workspace.id) });
@@ -96,7 +105,7 @@ export function SettingsPage({ session }: { session: Session }) {
         <div>
           <h3 className="text-lg font-semibold">Agent 密钥</h3>
           <p className="prose-width mt-1 text-sm text-[var(--text-muted)]">
-            可编辑名称和到期时间，或永久删除密钥。列表只显示 <code>tlu_</code> 和密钥后 3
+            可编辑名称和到期时间，或永久删除密钥。列表只显示 <code>tlu_</code> 及紧随其后的 3
             个字符；删除后密钥立即失效并从数据库移除，已有汇报、评论和活动保留但不再关联此密钥。创建后请立即保存明文；离开此页面后无法再次查看。
           </p>
         </div>
@@ -239,17 +248,22 @@ function AgentTokenRow({
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState(token.name);
   const [editExpiresAt, setEditExpiresAt] = useState(toDateTimeLocal(token.expires_at));
+  const [initialExpiresAt, setInitialExpiresAt] = useState(toDateTimeLocal(token.expires_at));
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const updateToken = useMutation({
-    mutationFn: () =>
-      api<{ token: AgentToken }>(`/agent-tokens/${token.id}`, {
+    mutationFn: () => {
+      const payload: { name: string; expires_at?: string | null } = {
+        name: editName.trim(),
+      };
+      if (editExpiresAt !== initialExpiresAt) {
+        payload.expires_at = editExpiresAt ? new Date(editExpiresAt).toISOString() : null;
+      }
+      return api<{ token: AgentToken }>(`/agent-tokens/${token.id}`, {
         method: "PATCH",
-        body: JSON.stringify({
-          name: editName.trim(),
-          expires_at: editExpiresAt ? new Date(editExpiresAt).toISOString() : null,
-        }),
-      }),
+        body: JSON.stringify(payload),
+      });
+    },
     onSuccess: async () => {
       setEditing(false);
       await client.invalidateQueries({ queryKey: queryKeys.agentTokens(workspaceId) });
@@ -266,8 +280,10 @@ function AgentTokenRow({
   });
 
   function beginEditing() {
+    const formatted = toDateTimeLocal(token.expires_at);
     setEditName(token.name);
-    setEditExpiresAt(toDateTimeLocal(token.expires_at));
+    setEditExpiresAt(formatted);
+    setInitialExpiresAt(formatted);
     setEditing(true);
     updateToken.reset();
   }
