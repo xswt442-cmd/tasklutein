@@ -4,7 +4,7 @@
 
 This file records shipped features, fixes, compatibility changes, and upgrade requirements. GitHub Release notes are generated from the tagged version section.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-08
 
 ### 简体中文
 
@@ -13,10 +13,10 @@ This file records shipped features, fixes, compatibility changes, and upgrade re
 - 支持在 `POST /api/tasks` 直接指定负责人，并扩展 `/api/overview` 与 `/api/inbox` 的筛选和计数能力。
 - MCP 服务新增 `get_whoami`、`list_workspace_members`、`get_overview`、`list_activity`、`list_archived_tasks`、`get_archived_task` 6 个只读工具（共 15 个工具）以及 HTTP `/health` 健康检查接口。
 - 前端新增 4 套配色主题（鼠尾草、冷岩、暖砚与深松暗色模式）及首绘前防闪烁加载，并增加任务状态标签与 `Agent` 来源标识。
-- 新增 `PREVIEW_AUTH_SECRET` 预览环境专用测试认证模式（仅限 `.preview.` 与本地域名，支持 `/__preview/login` 切换 `owner`/`member` 测试身份与 `X-Tasklutein-Preview-Key`），以及推送 `dev` 自动部署 Preview Worker 的 `.github/workflows/deploy-preview.yml`。
+- 新增 `.github/workflows/deploy-preview.yml`，推送 `dev` 时自动部署 Preview Worker；并支持可选的 `PREVIEW_AUTH_SECRET` 预览测试认证模式（仅限 `.preview.` 与本地域名）。
 
 **改进**
-- 拆分后端 API 与前端页面和组件模块，将原生 `window.confirm` 全部替换为模态 `ConfirmDialog`。
+- 拆分后端 API 与前端页面和组件模块，将原生 `window.confirm` 全部替换为模态 `ConfirmDialog` 并补全焦点与弹窗报错处理；活动记录新增 `task_is_archived` 以便前端按任务当前状态跳转详情。
 - 修复任务详情页桌面端两列布局错位与概览页移动端 2×2 统计卡片对称排版。
 - 新增 `scripts/deploy-backend.sh`，在服务器上按 `db → 备份 → 迁移 → 替换 api/mcp → 健康检查` 的顺序发布后端，失败时输出当前步骤和上一版镜像 ID，并在 Compose 中设置日志轮转上限。
 - 新增 `scripts/preview-autodeploy.sh`，由宿主机 systemd timer 跟随 `dev` 自动发布 Preview 后端：仅在提交变化时部署，不重复构建失败提交，成功后清理未标记镜像。`scripts/deploy-backend.sh` 支持 `--project`、`--env-file` 和 `--compose-file`，仅 Production 会在迁移前备份。
@@ -43,10 +43,10 @@ This file records shipped features, fixes, compatibility changes, and upgrade re
 - Add team renaming (`PATCH /api/workspaces/{id}`), pending invitation withdrawal (`DELETE /api/workspaces/{id}/invitations/{invitation_id}`), member self-leave (`POST /api/workspaces/{id}/leave`), archived task restore (`POST /api/history/tasks/{id}/restore`), `assignee_user_id` on `POST /api/tasks`, and expanded `/api/overview` and `/api/inbox` filters and counters.
 - Add 6 read-only MCP tools (`get_whoami`, `list_workspace_members`, `get_overview`, `list_activity`, `list_archived_tasks`, `get_archived_task`, totaling 15 tools) and the HTTP MCP `/health` endpoint.
 - Add 4 frontend color themes (Sage, Slate, Sand, and Pine dark mode) with pre-paint initialization, plus semantic task status and `Agent` source badges.
-- Add secret-gated Preview test auth mode (`PREVIEW_AUTH_SECRET`, restricted to `.preview.` and local hostnames, with `/__preview/login` `owner`/`member` switching and `X-Tasklutein-Preview-Key`) and `.github/workflows/deploy-preview.yml` to auto-deploy Preview Workers on `dev` pushes.
+- Add `.github/workflows/deploy-preview.yml` to auto-deploy Preview Workers on `dev` pushes, and support optional `PREVIEW_AUTH_SECRET` test auth mode restricted to `.preview.` and local hostnames.
 
 **Improved**
-- Modularize backend API and frontend components, replace all native `window.confirm` calls with `ConfirmDialog`, fix the desktop 2-column task-detail layout, and align the mobile 2×2 overview stats grid.
+- Modularize backend API and frontend components, replace all native `window.confirm` calls with `ConfirmDialog` (with focus management and inline errors), include `task_is_archived` in activity records for accurate routing, fix the desktop 2-column task-detail layout, and align the mobile 2×2 overview stats grid.
 - Add `scripts/deploy-backend.sh` to release the backend on the server in the order `db → backup → migrations → replace api/mcp → health check`, reporting the current step and the previous image ID on failure; cap log size for the API, MCP, and Tunnel containers in Compose.
 - Add `scripts/preview-autodeploy.sh` to release the Preview backend from a host systemd timer that follows `dev`: it deploys only when the commit changes, does not rebuild a failed commit, and prunes untagged images after success; `scripts/deploy-backend.sh` accepts `--project`, `--env-file`, and `--compose-file`, and only Production is backed up before migrating.
 - Protect Preview `/api/*` with Cloudflare Access using the `cloudflare` identity provider (no one-time code when Cloudflare is already signed in), an allow policy limited to the maintainer's email, and a 720-hour session. `deploy-preview.yml` runs only identity-free boundary checks after deploying; the authenticated `e2e:preview` runs locally.
