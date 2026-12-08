@@ -199,10 +199,17 @@ async function importPreviewHmacKey(secret: string): Promise<CryptoKey> {
   );
 }
 
-async function signPreviewUser(user: PreviewUserRole, secret: string): Promise<string> {
+const PREVIEW_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
+
+async function signPreviewUser(
+  user: PreviewUserRole,
+  secret: string,
+  exp = Math.floor(Date.now() / 1000) + PREVIEW_SESSION_TTL_SECONDS,
+): Promise<string> {
   const key = await importPreviewHmacKey(secret);
-  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(user));
-  return `${user}.${toBase64Url(sig)}`;
+  const payload = `${user}.${exp}`;
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
+  return `${payload}.${toBase64Url(sig)}`;
 }
 
 async function verifyPreviewCookie(
@@ -210,17 +217,21 @@ async function verifyPreviewCookie(
   secret: string,
 ): Promise<{ issuer: string; subject: string; email: string } | undefined> {
   if (!cookieHeader) return;
+  const nowSec = Math.floor(Date.now() / 1000);
   for (const part of cookieHeader.split(";")) {
     const eq = part.indexOf("=");
     if (eq === -1) continue;
     const name = part.slice(0, eq).trim();
     if (name !== PREVIEW_COOKIE_NAME) continue;
     const value = part.slice(eq + 1).trim();
-    const dot = value.indexOf(".");
-    if (dot <= 0) return;
-    const user = value.slice(0, dot);
+    const parts = value.split(".");
+    if (parts.length !== 3) return;
+    const [user, expText] = parts;
     if (user !== "owner" && user !== "member") return;
-    const expected = await signPreviewUser(user, secret);
+    if (!/^\d+$/.test(expText)) return;
+    const exp = Number(expText);
+    if (!Number.isSafeInteger(exp) || exp <= nowSec) return;
+    const expected = await signPreviewUser(user, secret, exp);
     if (constantTimeEqual(value, expected)) return PREVIEW_IDENTITIES[user];
     return;
   }
@@ -316,7 +327,11 @@ async function handlePreviewAuthEndpoint(
   } else if (request.method === "POST") {
     const ct = request.headers.get("Content-Type") ?? "";
     if (ct.includes("application/json")) {
-      const body = (await request.json().catch(() => ({}))) as { key?: unknown; as?: unknown };
+      const parsed = await request.json().catch(() => null);
+      const body =
+        parsed && typeof parsed === "object" && !Array.isArray(parsed)
+          ? (parsed as { key?: unknown; as?: unknown })
+          : {};
       key = typeof body.key === "string" ? body.key : "";
       asUser = typeof body.as === "string" ? body.as : "owner";
     } else {
@@ -342,7 +357,7 @@ async function handlePreviewAuthEndpoint(
     status: 302,
     headers: {
       Location: "/",
-      "Set-Cookie": `${PREVIEW_COOKIE_NAME}=${signed}; Path=/; HttpOnly; SameSite=Lax${secure}; Max-Age=2592000`,
+      "Set-Cookie": `${PREVIEW_COOKIE_NAME}=${signed}; Path=/; HttpOnly; SameSite=Lax${secure}; Max-Age=${PREVIEW_SESSION_TTL_SECONDS}`,
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
       "X-Request-ID": requestId,
