@@ -122,12 +122,14 @@ def test_gateway_fixture_uses_a_long_secret():
     assert len(GATEWAY_TOKEN) >= 32
 
 
-def test_body_disconnect_aborts_before_invoking_app():
+def test_body_disconnect_aborts_before_invoking_app(monkeypatch):
     import asyncio
 
     from app.middleware import GatewayMiddleware
 
+    monkeypatch.setenv("EDGE_GATEWAY_TOKEN", GATEWAY_TOKEN)
     called = False
+    consumed = 0
 
     async def dummy_app(scope, receive, send):
         nonlocal called
@@ -140,6 +142,8 @@ def test_body_disconnect_aborts_before_invoking_app():
     ])
 
     async def receive():
+        nonlocal consumed
+        consumed += 1
         return next(messages)
 
     async def send(message):
@@ -152,4 +156,5 @@ def test_body_disconnect_aborts_before_invoking_app():
         "headers": [(b"x-tasklutein-gateway", GATEWAY_TOKEN.encode("utf-8"))],
     }
     asyncio.run(middleware(scope, receive, send))
+    assert consumed == 2
     assert called is False
