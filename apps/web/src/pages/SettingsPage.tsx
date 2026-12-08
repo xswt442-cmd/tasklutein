@@ -364,7 +364,6 @@ function AgentTokenRow({
               aria-label="编辑密钥过期时间"
               className="input mt-1.5"
               type="datetime-local"
-              min={nowDateTimeLocal()}
               value={editExpiresAt}
               onChange={(event) => setEditExpiresAt(event.target.value)}
             />

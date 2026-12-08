@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Inbox as InboxIcon } from "lucide-react";
+import { useEffect } from "react";
 import { Link } from "react-router";
 import { api } from "../api/client";
 import { queryKeys } from "../api/queryKeys";
@@ -21,17 +22,25 @@ export function InboxPage() {
     defaultLimit: 25,
   });
 
+  const maxInboxOffset = 1000;
+  const effectiveOffset = Math.min(offset, maxInboxOffset);
   const rawKind = searchParams.get("kind");
   const kind: InboxKind =
     rawKind === "tasks" || rawKind === "reports" ? rawKind : "all";
   const includeDone = searchParams.get("include_done") === "true";
 
+  useEffect(() => {
+    if (offset > maxInboxOffset) {
+      setOffset(maxInboxOffset);
+    }
+  }, [offset, setOffset]);
+
   const inbox = useQuery({
-    queryKey: queryKeys.inbox(workspace.id, { kind, includeDone, limit: 25, offset }),
+    queryKey: queryKeys.inbox(workspace.id, { kind, includeDone, limit: 25, offset: effectiveOffset }),
     queryFn: () => {
       const params = new URLSearchParams({
         limit: "25",
-        offset: String(offset),
+        offset: String(effectiveOffset),
         kind,
       });
       if (includeDone) params.set("include_done", "true");
@@ -40,7 +49,6 @@ export function InboxPage() {
   });
 
   const data = inbox.data;
-  const maxInboxOffset = 1000;
   const browsableTotal = data ? Math.min(data.total, maxInboxOffset + data.limit) : undefined;
   const hasTruncatedTotal = Boolean(data && data.total > maxInboxOffset + data.limit);
 
@@ -198,14 +206,15 @@ export function InboxPage() {
             </section>
           )}
 
-          {(data.total > data.limit || offset > 0) && (
+          {(data.total > data.limit || effectiveOffset > 0) && (
             <>
               <Pagination
-                offset={offset}
+                offset={effectiveOffset}
                 limit={data.limit}
                 total={browsableTotal ?? data.total}
+                maxOffset={maxInboxOffset}
                 fetching={inbox.isFetching}
-                onOffsetChange={setOffset}
+                onOffsetChange={(nextOffset) => setOffset(Math.min(nextOffset, maxInboxOffset))}
                 prevLabel="上一页待处理事项"
                 nextLabel="下一页待处理事项"
               />

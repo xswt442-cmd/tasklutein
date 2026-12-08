@@ -4,6 +4,7 @@ export function Pagination({
   offset,
   limit,
   total,
+  maxOffset,
   fetching = false,
   onOffsetChange,
   onLimitChange,
@@ -14,6 +15,7 @@ export function Pagination({
   offset: number;
   limit: number;
   total: number;
+  maxOffset?: number;
   fetching?: boolean;
   onOffsetChange: (nextOffset: number) => void;
   onLimitChange?: (nextLimit: number) => void;
@@ -25,6 +27,12 @@ export function Pagination({
 
   const pageNumber = Math.floor(offset / limit) + 1;
   const pageCount = Math.max(1, Math.ceil(total / limit));
+  const rawNextOffset = offset + limit;
+  const nextOffset = maxOffset === undefined ? rawNextOffset : Math.min(rawNextOffset, maxOffset);
+  const canGoNext =
+    !fetching &&
+    rawNextOffset < total &&
+    (maxOffset === undefined || (offset < maxOffset && nextOffset > offset));
 
   return (
     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4">
@@ -66,8 +74,8 @@ export function Pagination({
           type="button"
           aria-label={nextLabel}
           className="icon-btn"
-          disabled={offset + limit >= total || fetching}
-          onClick={() => onOffsetChange(offset + limit)}
+          disabled={!canGoNext}
+          onClick={() => onOffsetChange(nextOffset)}
         >
           <ArrowRight size={16} />
         </button>
