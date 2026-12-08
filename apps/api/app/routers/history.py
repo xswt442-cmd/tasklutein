@@ -77,13 +77,32 @@ def restore_archived_task(
     db: Session = Depends(get_db),
     principal: Principal = Depends(require_workspace_owner),
 ):
+    assignee_hint = db.scalar(
+        select(Task.assignee_user_id).where(
+            Task.id == task_id,
+            Task.workspace_id == principal.workspace_id,
+            Task.archived_at.is_not(None),
+        )
+    )
+    if assignee_hint is not None:
+        # Lock WorkspaceMember before Task to match _remove_workspace_member's lock order.
+        db.scalar(
+            select(WorkspaceMember.user_id)
+            .where(
+                WorkspaceMember.workspace_id == principal.workspace_id,
+                WorkspaceMember.user_id == assignee_hint,
+            )
+            .with_for_update()
+        )
     task = find_archived_task(db, task_id, principal.workspace_id, lock=True)
     if task.assignee_user_id is not None:
         still_member = db.scalar(
-            select(WorkspaceMember.user_id).where(
+            select(WorkspaceMember.user_id)
+            .where(
                 WorkspaceMember.workspace_id == principal.workspace_id,
                 WorkspaceMember.user_id == task.assignee_user_id,
             )
+            .with_for_update()
         )
         if still_member is None:
             task.assignee_user_id = None
