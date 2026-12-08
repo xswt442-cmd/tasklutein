@@ -98,6 +98,10 @@ export function TaskDetailPage() {
       autoLocateStartOffsetRef.current = reportOffset;
     }
     const { reports, total, limit } = reportsQuery.data;
+    if (reportOffset > 0 && reportOffset >= total) {
+      // Wait for useUrlPagination to clamp an out-of-range offset before concluding not found.
+      return;
+    }
     const nextOffset = reportOffset + reports.length;
     const maxAutoOffset = autoLocateStartOffsetRef.current + 20 * limit;
     if (reports.length > 0 && nextOffset < total) {
