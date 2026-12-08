@@ -584,6 +584,17 @@ describe("Cloudflare Worker with real local FastAPI and MCP services", () => {
     );
     expect(badLogin.status).toBe(401);
 
+    const nullJsonLogin = await proxyGateway(
+      new Request(`https://${previewWebHost}/__preview/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "null",
+      }),
+      previewEnv,
+      fetchLocalOrigin,
+    );
+    expect(nullJsonLogin.status).toBe(401);
+
     const badRole = await proxyGateway(
       new Request(`https://${previewWebHost}/__preview/login`, {
         method: "POST",
@@ -653,6 +664,29 @@ describe("Cloudflare Worker with real local FastAPI and MCP services", () => {
       fetchLocalOrigin,
     );
     expect(tampered.status).toBe(401);
+
+    const expiredExp = Math.floor(Date.now() / 1000) - 60;
+    const hmacKey = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(previewSecret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const expiredPayload = `owner.${expiredExp}`;
+    const expiredSig = await crypto.subtle.sign("HMAC", hmacKey, new TextEncoder().encode(expiredPayload));
+    const expiredB64 = btoa(String.fromCharCode(...new Uint8Array(expiredSig)))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+    const expiredCookieRes = await proxyGateway(
+      new Request(`https://${previewWebHost}/api/me`, {
+        headers: { Cookie: `tasklutein_preview_session=${expiredPayload}.${expiredB64}` },
+      }),
+      previewEnv,
+      fetchLocalOrigin,
+    );
+    expect(expiredCookieRes.status).toBe(401);
 
     const logoutRes = await proxyGateway(
       new Request(`https://${previewWebHost}/cdn-cgi/access/logout`),
