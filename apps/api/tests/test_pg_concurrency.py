@@ -437,6 +437,8 @@ def test_postgres_concurrent_agent_token_create_and_member_removal_never_revives
 
 
 def test_postgres_interleaved_agent_token_create_and_member_removal_serialized(postgres_database: str):
+    import time
+
     from app.models import AgentToken
     from sqlalchemy import event
 
@@ -457,14 +459,29 @@ def test_postgres_interleaved_agent_token_create_and_member_removal_serialized(p
 
     token_inserting = threading.Event()
     remove_launched = threading.Event()
+    lock_wait_detected = threading.Event()
+    probe_engine = create_engine(postgres_database)
     team_member_headers = {**member_headers, "X-Tasklutein-Workspace-ID": workspace_id}
 
     def before_insert_listener(_mapper, _connection, target):
         if str(target.workspace_id) == workspace_id and str(target.created_by) == member_user["id"]:
             token_inserting.set()
-            remove_launched.wait(timeout=5)
-            # Yield briefly so the concurrent removal reaches its WorkspaceMember FOR UPDATE lock.
-            threading.Event().wait(0.05)
+            assert remove_launched.wait(timeout=5)
+            deadline = time.monotonic() + 5.0
+            with probe_engine.connect() as probe_conn:
+                while time.monotonic() < deadline:
+                    waiting = probe_conn.scalar(
+                        text(
+                            "SELECT count(*) FROM pg_locks "
+                            "WHERE relation = 'workspace_members'::regclass "
+                            "AND granted = false"
+                        )
+                    )
+                    if waiting and waiting > 0:
+                        lock_wait_detected.set()
+                        return
+                    time.sleep(0.01)
+            raise AssertionError("Timed out waiting for remove_member to block on workspace_members lock")
 
     event.listen(AgentToken, "before_insert", before_insert_listener)
     try:
@@ -492,6 +509,9 @@ def test_postgres_interleaved_agent_token_create_and_member_removal_serialized(p
             remove_response = remove_future.result(timeout=30)
     finally:
         event.remove(AgentToken, "before_insert", before_insert_listener)
+        probe_engine.dispose()
+
+    assert lock_wait_detected.is_set()
 
     assert remove_response.status_code == 204, remove_response.text
     assert token_response.status_code == 201, token_response.text
