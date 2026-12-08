@@ -416,7 +416,13 @@ def test_postgres_concurrent_agent_token_create_and_member_removal_never_revives
 
         if token_response.status_code == 201:
             secret = token_response.json()["secret"]
-            whoami = client.get("/api/agent/whoami", headers={"Authorization": f"Bearer {secret}"})
+            whoami = client.get(
+                "/api/agent/whoami",
+                headers={
+                    "X-Tasklutein-Gateway": owner_headers["X-Tasklutein-Gateway"],
+                    "Authorization": f"Bearer {secret}",
+                },
+            )
             assert whoami.status_code == 401, whoami.text
 
     with create_engine(postgres_database).connect() as connection:
