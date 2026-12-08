@@ -269,8 +269,8 @@ try {
 } finally {
   if (client) await client.close().catch(() => {});
   if (createAttempted || mcpCreateAttempted) {
-    try {
-      if ((createAttempted && !taskId) || (mcpCreateAttempted && !mcpCreatedTaskId)) {
+    if ((createAttempted && !taskId) || (mcpCreateAttempted && !mcpCreatedTaskId)) {
+      try {
         stage = "find task after ambiguous create response";
         const tasks = (await webApiRequest("GET", `/api/tasks?q=${encodeURIComponent(marker)}`, undefined, 200)).tasks;
         if (createAttempted && !taskId) {
@@ -283,20 +283,30 @@ try {
           if (mcpMatches.length > 1) throw new Error("ambiguous MCP smoke task match");
           mcpCreatedTaskId = mcpMatches[0]?.id;
         }
+      } catch {
+        console.error("FAIL Preview E2E cleanup lookup for ambiguous create response; inspect Preview before rerunning.");
+        failed = true;
       }
-      if (mcpCreatedTaskId) {
+    }
+    if (mcpCreatedTaskId) {
+      try {
         stage = "cleanup MCP-created Preview task";
         await webApiRequest("DELETE", "/api/tasks/" + mcpCreatedTaskId, undefined, 204);
+      } catch {
+        console.error("FAIL Preview E2E cleanup for the MCP-created task; inspect Preview before rerunning.");
+        failed = true;
       }
-      if (taskId) {
+    }
+    if (taskId) {
+      try {
         stage = "cleanup tagged Preview task";
         await webApiRequest("DELETE", "/api/tasks/" + taskId, undefined, 204);
         await webApiRequest("GET", "/api/tasks/" + taskId, undefined, 404);
         await webApiRequest("GET", "/api/tasks/" + taskId + "/reports", undefined, 404);
+      } catch {
+        console.error("FAIL Preview E2E cleanup for the uniquely tagged task; inspect Preview before rerunning.");
+        failed = true;
       }
-    } catch {
-      console.error("FAIL Preview E2E cleanup for the uniquely tagged task; inspect Preview before rerunning.");
-      failed = true;
     }
   }
   if (temporaryAgentTokenName) {
