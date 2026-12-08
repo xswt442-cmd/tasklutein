@@ -42,10 +42,12 @@ let agentKey = suppliedAgentKey;
 let temporaryAgentTokenName;
 let temporaryAgentTokenId;
 let createAttempted = false;
+let mcpCreateAttempted = false;
 let client;
 let failed = false;
 const marker = randomUUID();
 const title = "[smoke-test] Tasklutein Preview E2E " + marker;
+const mcpTitle = "[smoke-test] MCP created " + marker;
 const userReport = "[smoke-test] Web report " + marker;
 const agentReport = "[smoke-test] MCP Agent report " + marker;
 const userComment = "[smoke-test] Web report comment " + marker;
@@ -87,6 +89,10 @@ async function webApiRequest(method, path, body, expectedStatus) {
 try {
   stage = "bootstrap Preview Web identity";
   await webApiRequest("POST", "/api/session/bootstrap", {}, 200);
+  const me = await webApiRequest("GET", "/api/me", undefined, 200);
+  if (me.workspace.role !== "owner") {
+    throw new Error("Preview E2E requires owner role in selected workspace for cleanup");
+  }
 
   if (!agentKey) {
     stage = "create temporary workspace Agent key";
@@ -151,10 +157,19 @@ try {
     if (!toolNames.includes(required)) throw new Error("required tool missing: " + required);
   }
 
+  stage = "verify MCP workspace matches Web workspace";
+  const whoamiResult = await client.callTool({ name: "get_whoami", arguments: {} });
+  const whoamiText = whoamiResult.content.find((item) => item.type === "text")?.text;
+  const whoamiValue = whoamiText ? JSON.parse(whoamiText) : undefined;
+  if (whoamiResult.isError || whoamiValue?.workspace_id !== me.workspace.id) {
+    throw new Error("Preview Agent key workspace does not match selected Web workspace");
+  }
+
   stage = "call create_task and get_task through MCP";
+  mcpCreateAttempted = true;
   const mcpCreate = await client.callTool({
     name: "create_task",
-    arguments: { title: "[smoke-test] MCP created " + marker, status: "todo" },
+    arguments: { title: mcpTitle, status: "todo" },
   });
   const mcpCreateText = mcpCreate.content.find((item) => item.type === "text")?.text;
   mcpCreatedTaskId = mcpCreateText ? JSON.parse(mcpCreateText).task?.id : undefined;
@@ -253,14 +268,21 @@ try {
   failed = true;
 } finally {
   if (client) await client.close().catch(() => {});
-  if (createAttempted) {
+  if (createAttempted || mcpCreateAttempted) {
     try {
-      if (!taskId) {
+      if ((createAttempted && !taskId) || (mcpCreateAttempted && !mcpCreatedTaskId)) {
         stage = "find task after ambiguous create response";
         const tasks = (await webApiRequest("GET", `/api/tasks?q=${encodeURIComponent(marker)}`, undefined, 200)).tasks;
-        const matches = tasks.filter((task) => task.title === title);
-        if (matches.length > 1) throw new Error("ambiguous smoke task match");
-        taskId = matches[0]?.id;
+        if (createAttempted && !taskId) {
+          const matches = tasks.filter((task) => task.title === title);
+          if (matches.length > 1) throw new Error("ambiguous smoke task match");
+          taskId = matches[0]?.id;
+        }
+        if (mcpCreateAttempted && !mcpCreatedTaskId) {
+          const mcpMatches = tasks.filter((task) => task.title === mcpTitle);
+          if (mcpMatches.length > 1) throw new Error("ambiguous MCP smoke task match");
+          mcpCreatedTaskId = mcpMatches[0]?.id;
+        }
       }
       if (mcpCreatedTaskId) {
         stage = "cleanup MCP-created Preview task";
