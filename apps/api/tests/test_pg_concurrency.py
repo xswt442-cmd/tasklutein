@@ -460,20 +460,21 @@ def test_postgres_interleaved_agent_token_create_and_member_removal_serialized(p
     token_inserting = threading.Event()
     remove_launched = threading.Event()
     lock_wait_detected = threading.Event()
-    probe_engine = create_engine(postgres_database)
+    probe_engine = create_engine(postgres_database, isolation_level="AUTOCOMMIT")
     team_member_headers = {**member_headers, "X-Tasklutein-Workspace-ID": workspace_id}
 
     def before_insert_listener(_mapper, _connection, target):
         if str(target.workspace_id) == workspace_id and str(target.created_by) == member_user["id"]:
             token_inserting.set()
-            assert remove_launched.wait(timeout=5)
-            deadline = time.monotonic() + 5.0
+            assert remove_launched.wait(timeout=15)
+            deadline = time.monotonic() + 15.0
             with probe_engine.connect() as probe_conn:
                 while time.monotonic() < deadline:
                     waiting = probe_conn.scalar(
                         text(
                             "SELECT count(*) FROM pg_stat_activity "
                             "WHERE datname = current_database() "
+                            "AND state = 'active' "
                             "AND wait_event_type = 'Lock' "
                             "AND query LIKE '%workspace_members%'"
                         )
@@ -495,9 +496,9 @@ def test_postgres_interleaved_agent_token_create_and_member_removal_serialized(p
                 )
 
         def remove_member():
-            assert token_inserting.wait(timeout=5)
-            remove_launched.set()
             with TestClient(app) as client:
+                assert token_inserting.wait(timeout=15)
+                remove_launched.set()
                 return client.delete(
                     f"/api/workspaces/{workspace_id}/members/{member_user['id']}",
                     headers=owner_headers,
