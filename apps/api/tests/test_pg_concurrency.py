@@ -460,7 +460,7 @@ def test_postgres_interleaved_agent_token_create_and_member_removal_serialized(p
     team_member_headers = {**member_headers, "X-Tasklutein-Workspace-ID": workspace_id}
 
     def before_insert_listener(_mapper, _connection, target):
-        if target.workspace_id == workspace_id and target.created_by == member_user["id"]:
+        if str(target.workspace_id) == workspace_id and str(target.created_by) == member_user["id"]:
             token_inserting.set()
             remove_launched.wait(timeout=5)
             # Yield briefly so the concurrent removal reaches its WorkspaceMember FOR UPDATE lock.
