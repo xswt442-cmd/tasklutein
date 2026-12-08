@@ -138,7 +138,7 @@ Agent 密钥只允许在 MCP 身份验证和 MCP 所调用的 API 中使用。�
 
 汇报和活动响应中的 `actor_name` 是展示字段：读取时从当前关联的用户邮箱或 Agent 密钥名称解析，不是发生时的名称快照，名称或邮箱变化会反映到旧记录上。用户 ID 保留实际用户归属。Agent 密钥存续时保留密钥 ID，永久删除密钥时该 ID 会置空，这些历史记录仍保留来源与用户归属，但不再显示该密钥名称。旧汇报中无法确认的归属仍返回 `null`。
 
-`GET /api/activity` 支持 `source`（`user` 或 `agent`）、`event_type`、`task_id`、`limit`（1–100，默认 100）及非负 `offset`。响应中的活动记录包含 `actor_type` 和 `actor_name`。时间使用带时区的 UTC，活动按发生时间降序并以 UUID 降序稳定排序。历史和活动查询始终限定在调用者的工作区内。
+`GET /api/activity` 支持 `source`（`user` 或 `agent`）、`event_type`、`task_id`、`limit`（1–100，默认 100）及非负 `offset`。响应中的活动记录包含 `actor_type`、`actor_name` 和 `task_is_archived`。时间使用带时区的 UTC，活动按发生时间降序并以 UUID 降序稳定排序。历史和活动查询始终限定在调用者的工作区内。
 
 活动类型为 `task.created`、`task.updated`、`task.status_changed`、`task.deleted` 和 `report.created`。每次任务或汇报实际发生变更时，对应的活动在同一个数据库事务中提交；活动写入失败时，业务变更也会回滚。状态发生变化的 PATCH 只产生一条 `task.status_changed`，摘要可以列出同次修改的其他字段。没有实际值变化的 PATCH 不更新时间，也不产生活动。活动摘要只保存受控的变更字段及状态前后值，不复制任务说明、汇报正文或密钥。旧任务和旧汇报不会补造活动，服务端也不会根据 `updated_at` 推断过去发生的事件，旧汇报中无法确认的操作者保持未知。活动属于可删除的业务历史，不是不可篡改的安全审计日志。
 
