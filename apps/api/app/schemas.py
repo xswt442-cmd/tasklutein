@@ -359,6 +359,7 @@ class ActivityView(BaseModel):
     id: UUID
     task_id: UUID
     task_title: str
+    task_is_archived: bool = False
     event_type: ActivityEventType
     actor_type: ActivityActorType
     actor_user_id: UUID | None

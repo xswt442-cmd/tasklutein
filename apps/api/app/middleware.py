@@ -117,10 +117,14 @@ class GatewayMiddleware:
             if method in _BODY_METHODS:
                 chunks: list[bytes] = []
                 total_bytes = 0
+                disconnected = False
                 while True:
                     message = await receive()
-                    if message["type"] != "http.request":
+                    if message["type"] == "http.disconnect":
+                        disconnected = True
                         break
+                    if message["type"] != "http.request":
+                        continue
                     chunk = message.get("body", b"")
                     total_bytes += len(chunk)
                     if total_bytes > MAX_REST_REQUEST_BYTES:
@@ -137,6 +141,9 @@ class GatewayMiddleware:
                         chunks.append(chunk)
                     if not message.get("more_body", False):
                         break
+
+                if disconnected:
+                    return
 
                 buffered = b"".join(chunks)
                 sent_body = False

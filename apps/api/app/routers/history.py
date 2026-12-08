@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 from ..activity import record_activity
 from ..auth import Principal, require_principal, require_workspace_owner
 from ..database import get_db
-from ..models import Task, utc_now
+from ..models import Task, WorkspaceMember, utc_now
 from ..queries import find_archived_task, task_search_filter
 from ..report_views import report_page
 from ..schemas import (
@@ -78,6 +78,15 @@ def restore_archived_task(
     principal: Principal = Depends(require_workspace_owner),
 ):
     task = find_archived_task(db, task_id, principal.workspace_id, lock=True)
+    if task.assignee_user_id is not None:
+        still_member = db.scalar(
+            select(WorkspaceMember.user_id).where(
+                WorkspaceMember.workspace_id == principal.workspace_id,
+                WorkspaceMember.user_id == task.assignee_user_id,
+            )
+        )
+        if still_member is None:
+            task.assignee_user_id = None
     task.archived_at = None
     task.version += 1
     task.updated_at = utc_now()
