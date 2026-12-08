@@ -472,9 +472,10 @@ def test_postgres_interleaved_agent_token_create_and_member_removal_serialized(p
                 while time.monotonic() < deadline:
                     waiting = probe_conn.scalar(
                         text(
-                            "SELECT count(*) FROM pg_locks "
-                            "WHERE relation = 'workspace_members'::regclass "
-                            "AND granted = false"
+                            "SELECT count(*) FROM pg_stat_activity "
+                            "WHERE datname = current_database() "
+                            "AND wait_event_type = 'Lock' "
+                            "AND query LIKE '%workspace_members%'"
                         )
                     )
                     if waiting and waiting > 0:
