@@ -34,7 +34,7 @@ Web Access 应用的会话时长配置为 30 天，对应的 Allow Policy 继承
 
 FastAPI 以 Access issuer 与 subject 识别用户，并为首次访问的用户建立一个个人工作区。用户也可以创建团队工作区，Owner 可以重命名团队、邀请已注册账户并撤回未处理的邀请，非 Owner 成员可随时退出团队。删除任务、恢复或清除归档以及删除活动记录仅限工作区 Owner；团队内 Agent 密钥仅对创建者本人与 Owner 可见可编辑可删；评论仅作者本人与 Owner 可删除。成员退出或被移除时，同一事务会清空其在未归档任务上的负责人并递增版本、保留已归档任务快照不动，并物理删除其团队 Agent 密钥。
 
-归档记录与全部汇报、评论、评审保留只读，对已归档任务写评论或评审返回 `409 task_archived`。`POST /api/history/tasks/{uuid}/restore` 可由 Owner 恢复归档任务；`DELETE /api/history/tasks/{uuid}` 仅限已归档任务，对活跃任务调用返回 `409 task_not_archived`。自 `0007_team_review_concurrency` 以来未新增数据库迁移。
+归档记录与全部汇报、评论、评审保留只读：对已归档任务写评论或评审返回 `409 task_archived`，活跃任务的 `PATCH` 与 `POST /api/tasks/{id}/reports` 对已归档任务返回 `404 task_not_found`。`POST /api/history/tasks/{uuid}/restore` 可由 Owner 恢复归档任务；`DELETE /api/history/tasks/{uuid}` 仅限已归档任务，对活跃任务调用返回 `409 task_not_archived`。自 `0007_team_review_concurrency` 以来未新增数据库迁移。
 
 用户可以在当前工作区创建多个 Agent 密钥、编辑名称和到期时间，或者永久删除。每个密钥固定绑定一个工作区，每次认证都会检查创建者是否仍是该工作区成员。明文只在创建响应中返回一次，数据库保存 SHA-256 摘要以及用于显示的短前缀。密钥列表只返回 `tlu_` 前缀及其后的 3 个字符。删除密钥会物理移除密钥行及其摘要，历史汇报、评论和活动保留，但 `agent_token_id` 被置空。远程 MCP 主机要求 `Authorization: Bearer <Agent key>`，并通过 `/api/agent/whoami` 验证密钥。成员被移除后，该成员创建的团队密钥立即失效，其个人工作区密钥不受影响。MCP 不使用 Cloudflare Access 浏览器会话。
 
