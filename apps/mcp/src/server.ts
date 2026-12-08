@@ -125,7 +125,7 @@ export function createTaskluteinMcpServer(config: McpApiConfig): McpServer {
 
   server.registerTool("update_task", {
     description: "Update a task using the version returned by list_tasks or get_task. If the API reports a version conflict, reread and compare before deciding whether to submit again. Only mark done when work has been verified.",
-    annotations: WRITE_ANNOTATIONS,
+    annotations: { ...WRITE_ANNOTATIONS, destructiveHint: true },
     inputSchema: z
       .object({
         id: z.string().uuid(),
