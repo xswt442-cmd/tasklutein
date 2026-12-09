@@ -3,7 +3,7 @@ name = "tasklutein"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.115,<1",
+    "fastapi>=0.165.2,<1",
     "uvicorn[standard]>=0.55.0,<1",
     "SQLAlchemy>=2.0,<3",
     "psycopg[binary]>=3.2,<4",
