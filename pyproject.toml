@@ -14,9 +14,9 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "httpx2>=2,<3",
-    "pytest>=8,<10",
-    "ruff>=0.13,<1",
+    "httpx2>=2.18.0,<3",
+    "pytest>=9.2.0,<10",
+    "ruff>=0.17.6,<1",
 ]
 
 [tool.uv]
