@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="icons/tasklutein-mark-transparent.svg" alt="Tasklutein 标志" width="88" height="88">
+  <img src="logo/transparent-bg/tasklutein-logo-256.png" alt="Tasklutein 标志" width="88" height="88">
   <h1>Tasklutein</h1>
   <p><strong>让人和 AI Agent 共用任务与进度</strong></p>
   <p>在个人或团队工作区管理任务，让 MCP Agent 读取任务并提交进度汇报。</p>

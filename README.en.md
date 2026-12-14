@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="icons/tasklutein-mark-transparent.svg" alt="Tasklutein mark" width="88" height="88">
+  <img src="logo/transparent-bg/tasklutein-logo-256.png" alt="Tasklutein mark" width="88" height="88">
   <h1>Tasklutein</h1>
   <p><strong>Tasks and progress shared by people and AI agents</strong></p>
   <p>Manage tasks in personal or team workspaces and let MCP agents read them and report progress.</p>
