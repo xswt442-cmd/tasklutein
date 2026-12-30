@@ -315,6 +315,8 @@ describe("Tasklutein browser workflow over the real FastAPI HTTP API", () => {
       expect((await updated.json() as { task: { description: string } }).task.description).toBe(draftDescription);
     });
 
+    // The API can persist the save before the mutation renders the enabled status control.
+    await waitFor(() => expect(screen.getByLabelText("任务状态").hasAttribute("disabled")).toBe(false));
     fireEvent.change(screen.getByLabelText("任务状态"), { target: { value: "in_progress" } });
     await waitFor(async () => {
       const statusResponse = await nativeFetch(
