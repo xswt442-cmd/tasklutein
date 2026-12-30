@@ -1,4 +1,4 @@
-FROM node:24-slim
+FROM node:26-bookworm-slim
 
 # Optional: build with a different npm registry (NPM_CONFIG_REGISTRY build arg).
 ARG NPM_CONFIG_REGISTRY

@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           cache: npm
       - uses: actions/setup-python@v7
         with:
@@ -35,6 +35,16 @@ jobs:
       - run: npm ci
       - name: Check TypeScript, MCP transports, docs, and Worker bundle
         run: npm run check
+      - name: Build and smoke-test the MCP runtime image
+        run: |
+          docker build -f apps/mcp/Dockerfile -t tasklutein-mcp:verify .
+          docker run --rm --entrypoint node tasklutein-mcp:verify -e 'if (!process.versions.node.startsWith("26.")) process.exit(1)'
+          container=$(docker run --rm -d -p 127.0.0.1::3000 \
+            -e EDGE_GATEWAY_TOKEN="$(openssl rand -hex 32)" tasklutein-mcp:verify)
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          endpoint=$(docker port "$container" 3000/tcp)
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 "http://$endpoint/health" \
+            | jq -e '.status == "ok" and .service == "tasklutein-mcp"'
       - name: Check non-destructive PostgreSQL maintenance scripts syntax
         run: bash -n scripts/production-backup.sh scripts/production-restore-check.sh
       - name: Check backend deploy script syntax

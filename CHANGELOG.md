@@ -4,6 +4,18 @@
 
 This file records shipped features, fixes, compatibility changes, and upgrade requirements. GitHub Release notes are generated from the tagged version section.
 
+## [Unreleased]
+
+### 简体中文
+
+**兼容性**
+- Node.js 最低版本提升至 26.13.0（26 LTS）；同步更新本地开发要求、CI、发布流程和 MCP 服务运行镜像。
+
+### English
+
+**Compatibility**
+- Raise the minimum Node.js version to 26.13.0 (26 LTS), aligning local development requirements, CI, release workflows, and the MCP service runtime image.
+
 ## [0.2.0] - 2026-12-08
 
 ### 简体中文

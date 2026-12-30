@@ -8,7 +8,7 @@
 
 ## TypeScript、Worker 与 MCP
 
-本地开发需要 Node.js 24+、Python 3.12+ 和 `uv`。JavaScript 与 Python 的锁文件分别为 `package-lock.json` 和 `uv.lock`。浏览器工作流测试会启动本机的 FastAPI，并使用独立的文件版 SQLite。在仓库根目录执行：
+本地开发需要 Node.js 26.13.0 或更高版本（推荐 26 LTS）、Python 3.12+ 和 `uv`。JavaScript 与 Python 的锁文件分别为 `package-lock.json` 和 `uv.lock`。浏览器工作流测试会启动本机的 FastAPI，并使用独立的文件版 SQLite。在仓库根目录执行：
 
 ```sh
 npm ci

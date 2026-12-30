@@ -8,7 +8,7 @@ Use `dev` for day-to-day development; `main` is the release branch. Merge featur
 
 ## TypeScript, Worker, and MCP
 
-Requires Node.js 24+, Python 3.12+, and `uv`. The JavaScript and Python lockfiles are `package-lock.json` and `uv.lock`. The browser workflow test launches a local FastAPI process and uses its own file-backed SQLite database. From the repository root:
+Requires Node.js 26.13.0 or later (26 LTS recommended), Python 3.12+, and `uv`. The JavaScript and Python lockfiles are `package-lock.json` and `uv.lock`. The browser workflow test launches a local FastAPI process and uses its own file-backed SQLite database. From the repository root:
 
 ```sh
 npm ci
