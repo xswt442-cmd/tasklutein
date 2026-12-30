@@ -39,12 +39,19 @@ jobs:
         run: |
           docker build -f apps/mcp/Dockerfile -t tasklutein-mcp:verify .
           docker run --rm --entrypoint node tasklutein-mcp:verify -e 'if (!process.versions.node.startsWith("26.")) process.exit(1)'
-          container=$(docker run --rm -d -p 127.0.0.1::3000 \
+          container=$(docker run -d -p 127.0.0.1::3000 \
             -e EDGE_GATEWAY_TOKEN="$(openssl rand -hex 32)" tasklutein-mcp:verify)
           trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
           endpoint=$(docker port "$container" 3000/tcp)
-          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 "http://$endpoint/health" \
-            | jq -e '.status == "ok" and .service == "tasklutein-mcp"'
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --max-time 2 "http://$endpoint/health" \
+              | jq -e '.status == "ok" and .service == "tasklutein-mcp"'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs "$container"
+          exit 1
       - name: Check non-destructive PostgreSQL maintenance scripts syntax
         run: bash -n scripts/production-backup.sh scripts/production-restore-check.sh
       - name: Check backend deploy script syntax
